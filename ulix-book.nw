@@ -1,5 +1,5 @@
 \documentclass[a4paper,twoside,open=right,numbers=noenddot,DIV=13,BCOR=8.25mm]{scrreprt}
-% document needs TeXlive 2013
+% document was tested with TeX Live 2025
 % compile with xelatex
 
 % ULIX v. 0.13, September 2015
@@ -18,19 +18,41 @@
 % You should have received a copy of the GNU General Public License along with this 
 % program.  If not, see http://www.gnu.org/licenses/ .
 
+% short font commands of LaTeX 2.09; current KOMA-Script versions do not define them
+\DeclareOldFontCommand{\rm}{\normalfont\rmfamily}{\mathrm}
+\DeclareOldFontCommand{\sf}{\normalfont\sffamily}{\mathsf}
+\DeclareOldFontCommand{\tt}{\normalfont\ttfamily}{\mathtt}
+\DeclareOldFontCommand{\bf}{\normalfont\bfseries}{\mathbf}
+\DeclareOldFontCommand{\it}{\normalfont\itshape}{\mathit}
+\DeclareOldFontCommand{\sl}{\normalfont\slshape}{\relax}
+\DeclareOldFontCommand{\sc}{\normalfont\scshape}{\relax}
+
 \usepackage[usenames,xetex]{xcolor}
 \usepackage{soul} % for highlighting
 \usepackage{mathspec}
 \usepackage{xltxtra}
-\setmainfont[Mapping=tex-text]{Linux Libertine O}
-\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional}]{Linux Libertine O}
+% Libertine and Biolinum are part of TeX Live. We use the file names because
+% XeTeX can only find fonts by family name if they are installed system-wide.
+\setmainfont[Mapping=tex-text,Extension=.otf,UprightFont=*_R,ItalicFont=*_RI,
+  BoldFont=*_RZ,BoldItalicFont=*_RZI]{LinLibertine}
+\setmathsfont(Digits,Latin,Greek)[Numbers={Lining,Proportional},Extension=.otf,
+  UprightFont=*_R,ItalicFont=*_RI,BoldFont=*_RZ,BoldItalicFont=*_RZI]{LinLibertine}
 
 \definecolor{DarkBlue}{rgb}{0.3,0.3,1.0}
-\setmonofont[FakeStretch=.9,Scale=MatchLowercase]{Menlo}
-\setsansfont[Mapping=tex-text,Scale=MatchLowercase]{Linux Biolinum O}
+% Menlo only exists on macOS; DejaVu Sans Mono looks almost the same.
+% (Without Renderer=OpenType, XeTeX calculates wrong widths for the narrowed font.)
+\IfFontExistsTF{Menlo}{%
+  \setmonofont[Renderer=OpenType,FakeStretch=.9,Scale=MatchLowercase]{Menlo}%
+}{%
+  \setmonofont[FakeStretch=.9,Scale=MatchLowercase,Extension=.ttf,UprightFont=*,
+    BoldFont=*-Bold,ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique]{DejaVuSansMono}%
+}
+\setsansfont[Mapping=tex-text,Scale=MatchLowercase,Extension=.otf,UprightFont=*_R,
+  ItalicFont=*_RI,BoldFont=*_RB,BoldItalicFont=*_RBO]{LinBiolinum}
 
 \usepackage[Q=yes,pverb-linebreak=yes,pverb-linebreakchar={$\lnot$}]{examplep}% \Q command
-\usepackage{scrpage2}
+\usepackage{scrlayer-scrpage}  % successor of scrpage2
+\KOMAoptions{autoenlargeheadfoot=false} % never change the page layout automatically
 
 \newcommand{\parttocpagebreak}{} % for minitoc page breaks
 \newcommand{\parttocenlarge}{}   % for minitoc enlargethispage
@@ -93,7 +115,6 @@
 \usepackage[hyphens]{url}
 \usepackage[breaklinks,hidelinks]{hyperref}
 \usepackage{noweb}
-\usepackage[latin1]{inputenc}
 \usepackage{graphicx,boxedminipage,a4wide}
 \noweboptions{english,externalindex,longchunks,hideunuseddefs,subscriptquotedidents}
 % fix for empty pages after code chunks
@@ -359,10 +380,14 @@
 \usepackage{needspace}
 \def\lneed#1{\needspace{#1\baselineskip}}
 
+% Page break between paragraphs that only takes effect in the last third of a
+% page. (With \pagebreak, small changes of the text lead to almost empty pages.)
+\newcommand{\softpagebreak}{\needspace{.33\textheight}}
+
 
 \usepackage{blowup}
-%\blowUp{paper={18.5cm,23.1cm}}
-\blowUp{paper=x0.9}
+% scale the contents to 90 percent, do not change the paper size
+\blowUp{origin=x0.9}
 
 
 %----------------------------------------------------------------------
@@ -417,7 +442,8 @@ Operating System \\[1.5cm]
 \setkomafont{pagenumber}{\normalfont\rmfamily\bf}
 \setheadtopline{1pt}
 \setheadsepline{.3pt}
-\setfootsepline{.3pt}[\vspace{3mm}]% move bottom line 3mm down
+\setfootsepline{.3pt}[\vspace{3mm}]%
+\ModifyLayer[addvoffset=20pt]{scrheadings.foot.above.line}% move bottom line down
 \renewcommand*{\chapterpagestyle}{empty}
 
 
@@ -469,7 +495,7 @@ Erlangen, September 2015
 \end{flushright}
 
 
-\pagebreak
+\softpagebreak
 
 \thispagestyle{empty}
 
@@ -536,7 +562,7 @@ Erlangen, September 2015
 
 \mtcsetfeature{partlot}{pagestyle}% 
 
-\pagebreak
+\softpagebreak
 \addcontentsline{toc}{chapter}{List of Tables}
 \renewcommand\listtablename{\protect\raggedleft\normalfont\sffamily\fontsize{30pt}{36pt}\selectfont List of Tables \\}
 \setlength{\cfttabnumwidth}{1.2cm}
@@ -1620,7 +1646,7 @@ mechanism which allows a simple kind of messaging: processes can send signals to
 other processes which makes them either terminate or call a registered signal
 handler. One use case is killing a process.
 
-\pagebreak
+\softpagebreak
 \item \textbf{Users and Groups} (Chapter \ref{chap:ulix:usersgroups}) let several
 users share one system but keep each user's data private. Every file belongs to
 one specific user (its owner), and each process is associated with one user (its
@@ -1988,7 +2014,7 @@ seen earlier. We only explain how the general
 mechanism works---concrete system calls will be implemented where
 we need them, for example in the filesystem chapter.
 
-\pagebreak
+\softpagebreak
 
 \item[Filesystem.] 
 The \UlixI{} filesystem code provides us with
@@ -2069,7 +2095,7 @@ and user level land.
 So this is the basic structure, with most of the kernel code collected in just
 one C file, [[ulix.c]]:
 
-\pagebreak
+\softpagebreak
 
 \tindex{ulix.c}
 <<ulix.c>>=
@@ -2355,7 +2381,7 @@ that the library files are made of.
 The header file shares some constants and type declarations as
 well as some generic function prototypes with the kernel:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<ulixlib.h>>=
@@ -2982,7 +3008,7 @@ are used in
 (see Section \ref{sec:intel:segmentation:protectedmode}).
 
 
-\pagebreak
+\softpagebreak
 \subsection{Fragmentation}
 \label{sec:memory:fragmentation}%
 
@@ -3217,7 +3243,7 @@ may have ``holes'' (see left side of Figure~\ref{fig:address:decoder}).
   \label{fig:address:decoder}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 But how does the machine ``know'' where memory circuits are and where
 not? The hardware internally stores a mapping of parts of the address
 space to memory circuits in the form of an 
@@ -3376,7 +3402,7 @@ each stack. This maximizes the distance between each stack.
   \label{fig:address:space:organization:multiple:stacks}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 Looking at Figure~\ref{fig:address:space:organization} and especially
 Figure~\ref{fig:address:space:organization:multiple:stacks}
@@ -3663,7 +3689,7 @@ page $p$ by doing a small address calculation.
   \label{fig:address:translation:using:page:descriptors}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 Given the size of a page descriptor to be $x$ bytes, then the page
 descriptor of page $p$ has the address:
@@ -4338,7 +4364,7 @@ which we copy the
 placing the following file \path!MENU.LST! in the \path!BOOT/GRUB! subdirectory
 of the same disk:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<MENU.LST>>=
@@ -4976,7 +5002,7 @@ Bran's Kernel Development Tutorial \cite{brans-tutorial:200x}:
 %        Output: AX = Status
 %                (All other registers are preserved)
 
-\pagebreak
+\softpagebreak
 
 \tindex{lgdt}\index{GDT (global descriptor table)!lgdt@\texttt{lgdt}}\index{Assembler language!load the GDT}%
 %BEGIN ASM CHUNK
@@ -5036,7 +5062,7 @@ for 32 KByte of stack memory. Since a stack grows from higher to
 lower addresses (downwards), the label [[_sys_stack]] follows after
 the reserved bytes:
 
-\pagebreak
+\softpagebreak
 
 %BEGIN ASM CHUNK
 <<start.asm>>=
@@ -5104,7 +5130,7 @@ Section~\ref{higher half trick}.)
 \noindent
 The file mainly accomplishes two things:
 
-\pagebreak
+\softpagebreak
 
 \begin{itemize}
 \item it tells the linker [[ld]] to use addresses in the address range
@@ -5173,7 +5199,7 @@ ulix.bin:     file format elf32-i386
 Sections:
 \end{Verbatim}
 
-\pagebreak
+\softpagebreak
 
 \begin{Verbatim}
 Idx Name          Size      VMA       LMA       File off  Algn
@@ -5309,7 +5335,7 @@ Page table number and page number are Intel's specific terms for the general
 concept of split page table numbers where each portion corresponds to some level
 of page tables.
 
-\pagebreak 
+\softpagebreak
 
 The system must associate a page directory with each process, the
 start address of the page directory must be stored in the
@@ -5384,7 +5410,7 @@ Figure~\ref{fig:intel page descriptor}):
 \end{centering}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 We can now describe the page descriptor in 
 C:\index{page descriptor!structure declaration}
 
@@ -5570,7 +5596,7 @@ For extracting the frame address from a page table descriptor
 we rewrite the function [[page_desc_2_frame_address]] by simply using the new
 [[page_table_desc]] structure instead of [[page_desc]]:
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 memaddress page_table_desc_2_frame_address (page_table_desc ptd) {
@@ -5618,7 +5644,7 @@ typedef struct {
 @ %def page_directory
 
 
-\pagebreak
+\softpagebreak
 \subsection{Identity Mapping the Kernel Memory}
 
 \index{identity mapping}%
@@ -5854,7 +5880,7 @@ kputs ("Kernel page directory set up.\n");
 Note that we're leaving one entry free (mapping only 1023 pages)---we'll
 later need this one to create the next page table.
 
-\pagebreak
+\softpagebreak
 
 Then we can load the process descriptor base 
 register\index{process descriptor base register (PDBR)}\index{PDBR register}\index{register!PDBR} 
@@ -6050,7 +6076,7 @@ both values are powers of two.\index{maximum physical address}
 #define MEM_SIZE 1024*1024*64       // 64 MByte
 @ %def MEM_SIZE
 
-\pagebreak
+\softpagebreak
 
 <<constants>>=
 #define MAX_ADDRESS MEM_SIZE-1       // last valid physical address
@@ -6384,7 +6410,7 @@ with unsigned 32-bit integers instead of bytes.
 
 With the little-endian ordering of larger integers, the following code
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<peek and poke example>>=
@@ -6834,7 +6860,7 @@ initialized. In that case, adding \hex{c0000000} is no longer
 necessary for calculating the address (cf.~exercise 5). Why does
 that work?
 
-\pagebreak
+\softpagebreak
 
 \item (Literate Programming) Convert the files \path!ulix.c! and
 \path!start.asm! (from \verb!tutorial/02/!) into a literate program
@@ -7356,7 +7382,7 @@ will always set it to \bin{1110}, making this descriptor an
   \item \emph{80386 32-bit interrupt gate}\marginnote{interrupt gate}\index{interrupt gate} descriptor (which is what we want). 
 \end{itemize}
 
-\pagebreak
+\softpagebreak
 Besides this type, there are alternatives:
 \begin{itemize}
   \item \bin{0101} for an \emph{80386 32-bit task gate}, 
@@ -7411,7 +7437,7 @@ is generated which has a null descriptor, the CPU will generate an
 ``unhandled interrupt'' exception. We will talk about exceptions
 right after we've finished the interrupt handling code.
 
-\pagebreak
+\softpagebreak
 
 <<global variables>>=
 struct idt_entry idt[256] = { { 0 } };
@@ -7456,7 +7482,7 @@ extern void irq0(), irq1(), irq2(),  irq3(),  irq4(),  irq5(),  irq6(),  irq7();
 extern void irq8(), irq9(), irq10(), irq11(), irq12(), irq13(), irq14(), irq15();
 @ We will store the function addresses in an array which simplifies accessing them:
 
-\pagebreak
+\softpagebreak
 
 <<global variables>>=
 void (*irqs[16])() = { 
@@ -8287,7 +8313,7 @@ void keyboard_handler (struct regs *r);
 
 \item Make sure that your handler gets called by letting it print a single character (e.\,g.\ [['*']]) and leaving the handler with [[return;]].
 
-\pagebreak
+\softpagebreak
 
 \item In the next step you evaluate and print the values that you can read from the keyboard controller. It is not necessary to query the controller's data port (as you did in the above exercise), because the handler is only called when a new event has occurred. After the output (like above, using the scan code table) you can leave the handler with [[return;]]. Note that again, due to the simplified [[printf]] implementation, you will need to insert [[clrscr()]] calls when you reach the screen's bottom.
 
@@ -8417,7 +8443,7 @@ we show how to \verb#exit# from a process.
 
 The remaining sections of this chapter are less interesting but still required: We provide a method for requesting process information in Chapter~\ref{sec:processes:information} (which will let us write a \verb#ps# program), describe the ELF binary format and an ELF program loader in Chapter~\ref{sec:elf-loader} (so that a process can start a different application via \verb#exec#) and finally discuss an idle process that will be activated when there is no other process that could do something useful (Chapter~\ref{sec:processes:idle}).
 
-\pagebreak
+\softpagebreak
 
 Everything you will see in this chapter deals with single-threaded processes. In Chapter~\ref{chap:ulix:threads} we will extend our execution model so that it also supports multiple threads inside one process. You might want to remember this whenever you wonder why we keep talking about \emph{thread} control blocks (instead of \emph{process} control blocks) throughout this chapter.
 
@@ -8482,7 +8508,7 @@ addr_space_id addr_space;
 
 \black
 
-\pagebreak
+\softpagebreak
 
 
 \subsection{Memory Layout of a Process}
@@ -8618,7 +8644,7 @@ being the kernel stack which is only available in kernel mode.
 We want to allow for three different situations, as far as access
 to process memory and kernel memory is concerned:
 
-\pagebreak
+\softpagebreak
 
 \begin{description}
 \item[pure kernel mode:] The kernel is actively dealing with specific kernel tasks, such as memory management or interrupt service. The kernel's view on memory in this state is as it was after we enabled paging: It sees its own memory (\hexrange{C0000000}{CFFFFFFF}) and the physical memory which is mapped to addresses starting at \hexaddr{D0000000}, but no process memory.
@@ -8703,7 +8729,7 @@ address_spaces[0].pid      = -1;         // not a process
 @ Setting \verb#pid# to $-1$ marks this entry as an address space which
 belongs to no process.
 
-\pagebreak
+\softpagebreak
 
 Here is what we need to do in order to create a fresh address space:
 We first retrieve a new address space ID and mark its entry in 
@@ -9018,7 +9044,7 @@ timer interrupt handler. Whenever the system activates the scheduler
 it will execute the following code chunk [[<<scheduler: free old kernel stacks>>]]
 which frees those old kernel stacks that we've put into the list:
 
-\pagebreak
+\softpagebreak
 <<scheduler: free old kernel stacks>>=
 // check all entries in the to-be-freed list
 <<begin critical section in kernel>>
@@ -9119,7 +9145,7 @@ void list_address_space (addr_space_id id) {
     id, mem, phys, memend-memstart, stack); 
 }
 @ %def list_address_space
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void list_address_spaces () {
@@ -9174,7 +9200,7 @@ have to split a virtual address into page number and offset, then
 call [[mmu_p]] to find the frame number and reassemble that and 
 the offset to form a physical address:
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 memaddress mmu (addr_space_id id, memaddress vaddress) {
@@ -9235,7 +9261,7 @@ argument is always a multiple of [[PAGE_SIZE]]:
 void *u_sbrk (int incr);
 @
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void *u_sbrk (int incr) {
@@ -9334,7 +9360,7 @@ you will see soon, the state of a thread can be
 that is necessary to pretend that the processor has never executed any
 other thread as the one to which the TCB belongs.
 
-\pagebreak 
+\softpagebreak
 
 The TCB contains (among other data) the following information:
 %
@@ -9400,7 +9426,7 @@ typedef struct {
 } TCB;
 @ %def TCB
 
-\pagebreak
+\softpagebreak
 \felix
 
 The TCBs of all threads are collected in a large table within the
@@ -9940,7 +9966,7 @@ void add_to_blocked_queue (thread_id t, blocked_queue *bq) {
 Removal is similar to the function of the ready queue, except
 for again the special cases at the end.
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void remove_from_blocked_queue (thread_id t, blocked_queue *bq) {
@@ -10052,7 +10078,7 @@ searching from 1): this will later lead to a continuous sequence of
 process/thread numbers: even if we terminate a thread, its TCB
 will not be recycled immediately. 
 
-\pagebreak
+\softpagebreak
 
 <<find free TCB entry>>=
 boolean tcbfound = false;
@@ -10356,7 +10382,7 @@ entry where they have the DPL value set to 3 instead of 0.
 \label{fill kernel segment descriptors part 2}
 So here's how we fill the descriptors:\index{GDT (global descriptor table)}
 
-\pagebreak
+\softpagebreak
 \index{data segment (user mode)}%
 \index{code segment (user mode)}%
 \index{segmentation!data segment (user mode)}%
@@ -11198,7 +11224,7 @@ Figure~\ref{fig:forking} shows how a process and its fork proceed over time; the
 \noindent
 Here's an excerpt from the \verb#fork# manpage on a Debian GNU/Linux\index{Linux} 7.1 machine \cite{fork-manpage}:
 
-\pagebreak
+\softpagebreak
 
 %\vspace{5mm}
 \hrule
@@ -11836,7 +11862,7 @@ explained in more detail in Chapter~\ref{chap:ulix:scheduling}.
 void syscall_resign (context_t *r);
 @
 
-\pagebreak
+\softpagebreak
 
 <<syscall functions>>=
 void syscall_resign (context_t *r) {
@@ -12145,7 +12171,7 @@ Program Headers:
    01     .note.gnu.build-id 
 \end{Verbatim}
 
-\pagebreak
+\softpagebreak
 The ELF format and the [[readelf]]\marginnote{[[readelf]]} tool (which is available via the [[binutils]] package on Linux\index{Linux!readelf package@\texttt{readelf} package} distributions) are discussed in detail in the book ``Professional Linux Kernel Architecture'' \cite[p.~1241 ff.]{Mauerer:2008:PLK:1502342}.
 
 In order to read ELF files we need to understand the two kinds of headers which they contain, the ELF header\marginnote{ELF headers} ([[Elf32_Ehdr]]) and the ELF program header ([[Elf32_Phdr]]). We have copied the following type definitions from the Linux header file \path!/usr/include/elf.h!.
@@ -12188,7 +12214,7 @@ typedef struct {
 @ %def Elf32_Half Elf32_Word Elf32_Addr Elf32_Off Elf32_Ehdr Elf32_Phdr
 
 
-\pagebreak
+\softpagebreak
 \subsection{Implementation of the ELF Loader}
 
 The default functions which can launch programs on Unix systems are named [[exec*]], and typically there is a variety of them. They differ in the way that users can provide arguments. For example, on a Linux\index{Linux} machine the man pages for [[exec]] and [[execve]] list the following seven functions:
@@ -12345,7 +12371,7 @@ From there we can understand the stack layout and work backwards to arrange the 
 \end{Verbatim}
 ---so we need to walk through the list to find the number:
 
-\pagebreak
+\softpagebreak
 
 <<[[u_execv]]: prepare arguments on stack>>=
 uint *stack = (uint*) (TOP_OF_USER_MODE_STACK - 512);
@@ -12364,7 +12390,7 @@ Now that we know the number of arguments, we can reserve space for their address
 \item \verb#stack# still points to the start of the reserved 512 bytes. In each step [[i]] we write the argument address into the location [[stack + i]]. Note again that due to pointer arithmetic, [[stack + i]] is [[(int)stack + 4*i]].
 \end{itemize}
 
-\pagebreak
+\softpagebreak
 
 <<[[u_execv]]: prepare arguments on stack>>=
 // copy arguments into the reserved 512 bytes
@@ -12511,7 +12537,7 @@ void syscall_execv (context_t *r) {
 
 We have not yet defined the [[cmdline]] entry in the thread control block; we'll add it now:
 
-\pagebreak
+\softpagebreak
 <<public constants>>=
 #define CMDLINE_LENGTH 50   // how long can a process name be?
 @ %def CMDLINE_LENGTH
@@ -12643,7 +12669,7 @@ gcc -m32 -nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer -fno-functio
 
 
 
-\pagebreak
+\softpagebreak
 \section{Exercises}
 % Uebung 6
 
@@ -12732,7 +12758,7 @@ Reading is one side of the coin, writing is the other. Now you'll add a [[kpoke]
 void kpoke (unsigned int address, unsigned char value);
 \end{Verbatim}
 
-\pagebreak
+\softpagebreak
 If \verb#address# is a valid address, the \verb#value# byte shall be written to that memory location, otherwise the function shall simply return. Again, if this was only about adding functionality to the kernel, the implementation would be as simple as
 
 \begin{Verbatim}
@@ -12834,7 +12860,7 @@ hexdump -e '8/1 "0x%02X, "' -e '8/1 """\n"' test
 
 creates an output of the following form:
 
-\pagebreak
+\softpagebreak
 \begin{Verbatim}
 0x8D, 0x4C, 0x24, 0x04, 0x83, 0xE4, 0xF0, 0xFF,
 0x71, 0xFC, 0x51, 0x83, 0xEC, 0x08, 0x83, 0xEC,
@@ -12880,7 +12906,7 @@ Now you will implement some of the functions required for loading and starting a
 \begin{enumerate}
 \item The central function is [[start_program_from_ram()]]: As already mentioned, it takes the place of [[start_program_from_disk()]] from the real kernel. A further difference between \UlixI{} and this version is that there is no scheduler; we start one single process and have no multi-tasking. 
 
-\pagebreak
+\softpagebreak
 \begin{Verbatim}
 void start_program_from_ram (unsigned int address, int size) {
   addr_space_id as;
@@ -12922,7 +12948,7 @@ In the final exercise of this chapter you add an input mechanism so that your us
 void syscall_readline (struct regs *r);
 \end{Verbatim}
 
-\pagebreak
+\softpagebreak
 When it is called, [[r->eax]] contains the syscall number (which you can ignore), and [[r->ebx]] holds the address of a string (that was declared in the user mode program). In the application source file [[test.c]] declare a string variable which can hold 256 characters. We do not provide the string length; when calling \verb#kreadline# you can ask that the returned string be no longer than 256 characters. In the handler you have to enable interrupts before calling \verb#kreadline()# because the system deactivates them upon handler entry. Add the following line:
 
 \begin{Verbatim}
@@ -13263,7 +13289,7 @@ time is passing. After unfreezing the new thread, it continues
 operation as if it had never been interrupted. This can remotely
 be compared with becoming unconscious after a knock out in boxing.
 
-\pagebreak
+\softpagebreak
 
 If there is more than one candidate for the next running thread,
 the operating system has to make a choice. The operating system
@@ -13441,7 +13467,7 @@ threads are often called
 \UlixI{} only implements kernel-level threads. We show the code in the
 following section.
 
-\pagebreak
+\softpagebreak
 
 
 
@@ -13500,7 +13526,7 @@ int u_pthread_create (pthread_t *restrict thread, const pthread_attr_t *restrict
 @ %
 function looks similar to [[u_fork]]:
 
-\pagebreak 
+\softpagebreak
 
 <<function implementations>>=
 int u_pthread_create (pthread_t *restrict thread, const pthread_attr_t *restrict attr,
@@ -13553,7 +13579,7 @@ We need a new TCB entry to store the thread's kernel stack address:
 void      *top_of_thread_kstack;  // extra kernel stack for this thread
 @
 
-\pagebreak
+\softpagebreak
 
 \index{kernel mode stack!for a new thread}%
 We will give only one page of kernel stack memory to each new thread,
@@ -13581,7 +13607,7 @@ process with several threads (Figure \ref{fig:kernel stacks for threads}).
 \label{fig:kernel stacks for threads}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 This leads to the address calculation
 \vspace{3mm}
@@ -13692,7 +13718,7 @@ The next free system call number is
 @ %def __NR_pthread_create
 and we add a syscall table entry:
 
-\pagebreak
+\softpagebreak
 
 <<initialize syscalls>>=
 install_syscall_handler (__NR_pthread_create, syscall_pthread_create);
@@ -14000,7 +14026,7 @@ Figure~\ref{img:sched-rr} shows how an RR scheduler would treat the three sample
 \label{img:sched-rr}
 \end{figure}
 
-\pagebreak 
+\softpagebreak
 
 If a system already has an FCFS scheduler, it can easily be upgraded to an RR system: Just add a timer handler that checks how long a process has been active; if it exceeds the time slice, call the scheduler.
 
@@ -14074,7 +14100,7 @@ A \emph{Multi-Level Feedback Scheduler} for \UlixI{} has been implemented by Mar
 
 
 
-\pagebreak
+\softpagebreak
 \section{Multiprocessor Scheduling}
 \label{sec:multiprocessor:scheduling}
 \index{scheduler!for multiprocessors}%
@@ -14389,7 +14415,7 @@ int scheduler_is_active = false;
 @ %def scheduler_is_active
 to determine whether it shall try to actually attempt a context switch.
 
-\pagebreak
+\softpagebreak
 
 <<scheduler implementation>>=
 if (scheduler_waits) return;         // called while waiting, see below
@@ -14438,7 +14464,7 @@ of the context switch.
 
 We may also come across the idle process (which has the thread ID 1); we skip it in the search for ``real'' processes that need some work done.
 
-\pagebreak
+\softpagebreak
 
 <<scheduler: find next process and set [[t_new]]>>=
 thread_id tid;
@@ -14680,7 +14706,7 @@ As a last topic for this chapter we discuss the \verb#idle# process with process
 
 There is a better way: The assembler\index{Assembler language!hlt instruction@\texttt{hlt} instruction} instruction [[hlt]] (halt) can stop the CPU until the next interrupt occurs. We provide a system call that executes this instruction and use it in the \verb#idle# process:
 
-\pagebreak
+\softpagebreak
 \index{idle system call@\texttt{idle} system call}%
 \index{system call!idle@\texttt{idle}}%
 %nouse
@@ -14730,7 +14756,7 @@ for (;;) {
 
 
 
-\pagebreak
+\softpagebreak
 \section{Exercises}
 
 \begin{enumerate}
@@ -14923,7 +14949,7 @@ Every operating system needs to handle such page faults, the minimum action that
 \begin{itemize}
 \item \textbf{User mode stack grows:} When a user mode program uses recursion or makes extensive use of the stack  for other reasons, it will soon cross into a memory range just below the reserved stack space and cause a page fault. In that case the process can rightly expect the stack to grow automatically\marginnote{automatic\\ stack growth}. Thus, \UlixI{} will check whether a memory area just below the current end of the stack was accessed---and if so, increase the stack by one page. Afterwards, execution of the process can resume.
 
-\pagebreak
+\softpagebreak
 
 \item \textbf{Access to page which was paged out:} In Sections \ref{sec:swapfile} ff.{} we will introduce a swap file\footnote{Note that we use the term ``swap file'' and not ``page file''. \UlixI{} does not implement swapping which is an older technique where whole processes are removed from memory. Instead we move single pages to disk and back, but historically a file or a partition used for swapping was called swap file/swap partition, and that name lives on in paging systems, e.\,g.{} in Linux\index{Linux!swap file} and other Unix-like systems.} and show code for moving pages of memory to disk and back. That will become necessary when the whole physical memory is in use and there are no further free page frames.
 \end{itemize}
@@ -15062,7 +15088,7 @@ The \UlixI{} disk provides
 
 
 
-\pagebreak
+\softpagebreak
 \section{The Swap File}
 \label{sec:swapfile}%
 \index{swapping}\index{swap file}\index{paging!swap file (paging file)|see {swap file}}
@@ -15339,7 +15365,7 @@ int page_in (int as, int pageno) {
 @ %def page_in
 When we page in, we need not invalidate a TLB entry since it does not store information about non-present pages \cite[p.~21]{Intel:2008:TLB} (or \cite[p.~4-58]{intel-part3}):
 
-\pagebreak
+\softpagebreak
 
 \begin{quotation}
 If a paging-structure entry is modified to transition the present bit from 0 to 1, no invalidation is necessary. This is because no TLB entry or paging-structure cache entry will be created with information from a paging-structure entry that is marked ``not present''. (If it is also the case that no invalidation was performed the last time the present bit was transitioned from 1 to 0, the processor may use a TLB entry or paging-structure cache entry that was created when the present bit had earlier been 1.)
@@ -15424,7 +15450,7 @@ Now we need to discuss \emph{when} the operating system should page out a page a
 
 
 
-\pagebreak
+\softpagebreak
 \section{Page Replacement Strategy}
 \label{sec:page:replacement}%
 
@@ -16041,7 +16067,7 @@ keys we provide names because we will use them later:
 
 This is the table for the US keyboard:
 
-\pagebreak
+\softpagebreak
 
 \index{scan code!US keyboard}%
 <<global variables>>=
@@ -16085,7 +16111,7 @@ byte scancode_up_table[128] = {
 @ %def scancode_table scancode_up_table
 \UlixI{} does not support German special characters (äöüÄÖÜß§), so the keys which would generate those characters are mapped to standard ASCII characters which can then be entered via two keys, for example, pressing [Ä] or [Shift-Ä] will generate the [[']] and [["]] characters. Users can switch between the US and German layouts by pressing [Ctrl-L].
 
-\pagebreak
+\softpagebreak
 
 \index{scan code!German keyboard}%
 <<global variables>>=
@@ -16256,7 +16282,7 @@ byte c = (shift_pressed ? upper_table[scancode] : lower_table[scancode]);
 
 Then we check for special key combinations: Alt-0 to Alt-9 let us switch to a different terminal, Ctrl-C kills the current process,\marginnote{kernel mode\\ shell} Ctrl-L changes the keyboard layout, and Shift-Escape starts the \emph{kernel mode shell} (which can be used for debugging, see Chapter~\ref{chap:ulix:debugging}).
 
-\pagebreak
+\softpagebreak
 \index{keyboard interrupt handler!kill process (Ctrl-C)}%
 <<keyboard handler implementation>>=
 // Alt-0 to Alt-9: switch terminal
@@ -16361,7 +16387,7 @@ end_of_search:
 @
 
 
-\pagebreak
+\softpagebreak
 During system initialization we register the keyboard handler:
 
 %nouse
@@ -16420,7 +16446,7 @@ Chapter~\ref{chap:ulix:fs}.
 In kernel mode we can just run a loop that waits for a new character to
 appear in the keyboard buffer.
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void kgetch (char *c) {
@@ -16577,7 +16603,7 @@ Activating a console via
 int vt_activate (int i);
 @ is the simplest of all the operations:
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 int vt_activate (int new_vt) {
@@ -16717,7 +16743,7 @@ void vt_clrscr () {
 }
 @ %def vt_clrscr
 
-\pagebreak
+\softpagebreak
 
 The [[vt_get_xy]] and [[vt_set_xy]] read respectively set the [[x]] and [[y]] members of the current terminal's [[term_buffer]] structure. We will only call them from processes, so we need not check for as many special cases as we did in [[vt_clrscr]]. The only condition we have to check is whether we're changing the cursor location of the currently active terminal---then we also need to update the hardware cursor.
 
@@ -16758,7 +16784,7 @@ void syscall_set_xy (context_t *r);
 
 As usual, the system call handlers evaluate the parameters by looking at the registers \register{EBX} and \register{ECX} (if there are any), then they call the above functions.
 
-\pagebreak
+\softpagebreak
 
 <<syscall functions>>=
 void syscall_clrscr (context_t *r) {
@@ -16811,7 +16837,7 @@ system). For this purpose we implement the [[read_screen]] and
 [[write_screen]] functions and let applications call them via system
 calls.
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<function prototypes>>=
@@ -16956,7 +16982,7 @@ void vt_scroll () {
 @ %def vt_scroll
 
 
-\pagebreak
+\softpagebreak
 \subsection{Terminal Output}
 
 The next two functions
@@ -17101,7 +17127,7 @@ Remember that we've set [[UNAME]] and [[BUILDDATE]] at the very beginning.
 
 
 
-\pagebreak
+\softpagebreak
 \section{System Timer}
 
 \index{hardware!timer}%
@@ -17190,7 +17216,7 @@ outportb (IO_CMOS_CMD, 0x32); word century = inportb (IO_CMOS_DATA);
 \index{BCD (binary-coded decimal)}%
 The values that the CMOS chip returns are \emph{BCD}\marginnote{BCD}-encoded (binary-coded decimal; each half-byte encodes a decimal digit, from 0 = \bin{0000} to 9 = \bin{1001}), so they have to be converted so that they make sense: To convert one BCD byte into a proper number, take the upper half times 10 ([[(bcd @>> 4) * 10]]) and add the lower half ([[bcd & 0x0f]]):
 
-\pagebreak
+\softpagebreak
 
 <<macro definitions>>=
 #define CONVERT_BCD(bcd) (((bcd @>> 4) * 10) + (bcd & 0x0f))
@@ -17290,7 +17316,7 @@ void rev_unixtime (ulong utime, short *year, char *month, char *day,
 @ %def yearlength rev_unixtime
 
 
-\pagebreak
+\softpagebreak
 \subsection{Implementation of the Timer Handler}
 
 This is our timer interrupt handler\index{timer interrupt handler}\index{interrupt handler!timer}:
@@ -17338,7 +17364,7 @@ if (system_ticks % 5 == 0) {
 };
 @
 
-\pagebreak
+\softpagebreak
 As mentioned earlier, the timer handler does not call [[scheduler]] if a resign action is currently active. When it does call the scheduler, it provides a second [[SCHED_SRC_TIMER]] argument to indicate that it was him who called. (The alternative is that [[syscall_resign]] called the scheduler which it announces by using [[SCED_SRC_RESIGN]].)
 
 <<constants>>=
@@ -17582,7 +17608,7 @@ following example program and as is illustrated in Figure~\ref{fig:linked:list}.
   \label{fig:linked:list}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<code example: adding an item to a linked list>>=
@@ -17731,7 +17757,7 @@ provides, and our task is to implement this mechanism.
 
 
 
-\pagebreak
+\softpagebreak
 \felix
 \section{Hardware-based Synchronization}
 \label{sec:hardware:based:synchronization}
@@ -17794,7 +17820,7 @@ this bit. The entry and exit protocols [[ENTER_MUTEX]] and
 [[EXIT_MUTEX]] for critical sections can then be programmed as
 follows.
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<example: mutual exclusion using global lock bit and interrupt masking>>=
@@ -18041,7 +18067,7 @@ If we use interrupt masking as synchronization primitive and these markers are n
 
 We now show how to realize such a ``nestable'' [[ENTER_MUTEX]] and [[EXIT_MUTEX]] in code. We assume a system (such as \Ulix{}) that does not distinguish interrupt levels (i.\,e., interrupts are either on or off completely). In such environments storing the prior interrupt level burns down to storing a counter representing the nexting level. We use a global variable to store the current level of nesting.
 
-\pagebreak
+\softpagebreak
 <<global variables (unused)>>=
 int if_nested_level = 0; 
 @ %def if_nested_level
@@ -18276,7 +18302,7 @@ semaphore are deblocked.
 
 Here are the prototypes:
 
-\pagebreak
+\softpagebreak
 %nouse
 <<function prototypes>>=
 kl_semaphore_id get_new_semaphore (int k);
@@ -18335,7 +18361,7 @@ no danger of a context switch. The function just checks whether
 a thread is still blocked on the semaphore queue and deblocks
 this thread if there is one.
 
-\pagebreak
+\softpagebreak
 \black
 
 <<function implementations>>=
@@ -18778,7 +18804,7 @@ int u_pthread_mutex_trylock (pthread_mutex_t *mutex);
 int u_pthread_mutex_unlock  (pthread_mutex_t *mutex);
 @ which ``convert'' POSIX-compliant mutexes into kernel mutexes and call the [[mutex_lock]], [[mutex_try_lock]] and [[mutex_unlock]] functions. If [[u_pthread_mutex_trylock]] cannot acquire the mutex via [[mutex_try_lock]], it will set the [[error]] field of the TCB to [[EBUSY]] (as expected by the POSIX standard) and return $-1$. The other two functions cannot fail, they simply return.
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 int u_pthread_mutex_lock (pthread_mutex_t *mutex) {
@@ -18999,7 +19025,7 @@ We now discuss the different synchronization issues in context from top (user-le
 \index{virtual monoprocessor}
 First we consider the following case: Two user-level threads which are mapped to one or multiple kernel-level threads  may use the same data and need to perform mutual exclusion. In Figure \ref{fig:sync:hierarchy}, for example, Process 1 runs on one kernel-level thread (virtual monoprocessor) and Process 2 runs on two kernel-level threads (virtual multiprocessor). In both cases, the user-level thread library has to take care of synchronization since the kernel does not recognize the two threads as separate entities. 
 
-\pagebreak
+\softpagebreak
 \index{user-level semaphore}
 \index{user-level interrupt}
 \index{signal}
@@ -19290,7 +19316,7 @@ for storing the state because interrupts will always be off after reading the st
 
 The following two new code chunks save and disable interrupts and restore them, respectively:
 
-\pagebreak
+\softpagebreak
 
 <<save and disable interrupts>>=
 {  // create scope for scope-local variable eflags
@@ -19969,7 +19995,7 @@ you need to look up the next block number.
 \end{centering}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 Most modern filesystems work in this way, so the question remains where
 to store the block numbers.
@@ -20004,7 +20030,7 @@ files with that user number $n$. That did not protect a user's files from
 access by another user, but it allowed cooperative and trusted users to
 share a disk.
 
-\pagebreak
+\softpagebreak
 Block numbers for each file were stored in the directory entry (which was
 32 bytes long, with 16 bytes reserved for block numbers). If a file used 
 more data blocks than one directory entry
@@ -20238,7 +20264,7 @@ provide generic functions [[readblock]] and [[writeblock]] which
 can be used to access the raw data, be they on a disk partition, a
 floppy disk or inside RAM.
 
-\pagebreak
+\softpagebreak
 We will restrict the number of mounts to 16. A \emph{mount table entry}\marginnote{mount table}\index{mount table} looks like this:
 
 %nouse
@@ -20288,7 +20314,7 @@ A mount table entry is unused if its [[fstype]] element is [[0]]. The mount flag
 void print_mount_table ();
 @ will be called during system startup and show the mount table:
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void print_mount_table () {
@@ -20348,7 +20374,7 @@ hardware-specific [[readblock]] functions. The overall process of executing
 [[fd = open("/mnt/tmp/test");]] with the second floppy drive mounted on
 [[/mnt/]] is shown in Figure \ref{fig:calling-open}.
 
-\pagebreak
+\softpagebreak
 
 \begin{figure}[h!]
 \centering
@@ -20431,7 +20457,7 @@ and also know the device and filesystem type:
 }
 @
 
-\pagebreak
+\softpagebreak
 
 That is really all there is to do. Every call of this function (with a
 syntactically correct absolute path) must be successful, however that does
@@ -20476,7 +20502,7 @@ void split_mountpoint (char *mountpoint, char *path, char *localpath) {
 
 We declare some constants for the filesystems which are (or might be) supported by \UlixI{}: In most cases we will work with [[FS_MINIX]] since we provide a full implementation of the Minix filesystem. The device filesystem [[FS_DEV]] is also available, but [[FS_ERROR]] and als [[FS_FAT]] will only cause errors if they occur anywhere. We have included an [[FS_FAT]] constant because we use it occasionally for explaining how FAT support \emph{could} be added to \UlixI{}.
 
-\pagebreak
+\softpagebreak
 
 <<constants>>=
 #define FS_ERROR  0
@@ -20596,7 +20622,7 @@ else
 get_dev_and_path (abspath, &device, &fs, (char*)&localpath);
 @
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<function prototypes>>=
@@ -20791,7 +20817,7 @@ In order to read from standard input, we make a system call which in turn will e
 #define __NR_readchar  525
 @ %def __NR_readchar
 
-\pagebreak
+\softpagebreak
 \index{readchar system call@\texttt{readchar} system call}%
 \index{system call!readchar@\texttt{readchar}}%
 <<syscall prototypes>>=
@@ -20884,7 +20910,7 @@ switch (fd) {
 
 Closing an open file or performing a seek operation work like reading, in that [[u_close]] and [[u_lseek]] simply call the corresponding [[mx_*]] or [[dev_*]] functions:
 
-\pagebreak
+\softpagebreak
 
 \index{file!close}\index{closing a file}%
 \index{file!seek}\index{seeking in a file}%
@@ -20981,7 +21007,7 @@ int u_symlink (const char *path, const char *path2) {
 
 For truncating a file we only need to think about the the [[u_ftruncate]] variant which works on an open file; the other function can just open the file and call [[u_ftruncate]]:
 
-\pagebreak
+\softpagebreak
 
 \index{file!truncate}\index{truncating a file}%
 <<function implementations>>=
@@ -21082,7 +21108,7 @@ int u_mkdir (const char *path, int mode);
 int u_rmdir (const char *path);
 @ functions and to read their entries via [[u_getdent]]. The [[u_mkdir]] and [[u_rmdir]] implementations are just rewrites of [[u_open]] and [[u_unlink]]:
 
-\pagebreak
+\softpagebreak
 
 \index{directory!make}\index{directory!remove}%
 <<function implementations>>=
@@ -21137,7 +21163,7 @@ int u_getdent (const char *path, int index, struct dir_entry *buf) {
 
 
 
-\pagebreak
+\softpagebreak
 \section{System Calls for File Access}
 \label{sec:fs:syscalls}%
 \index{filesystem!system calls}%
@@ -21386,7 +21412,7 @@ We need a system call number for [[syscall_isatty]]:
 #define __NR_isatty  521
 @ %def __NR_isatty
 
-\pagebreak
+\softpagebreak
 
 
 \subsection{Library Functions}
@@ -21475,7 +21501,7 @@ byte ureadchar ();
 
 [[ureadline]] takes three arguments: a buffer, a maximum length and an \verb#echo# flag. If the length parameter is negative then pressing [Enter] to complete the input will not cause the newline character to be displayed. If [[echo]] is not set, output will be disabled completely which is useful for password queries: The \path!/bin/login! and \path!/bin/su! programs use that feature.
 
-\pagebreak
+\softpagebreak
 
 <<ulixlib function implementations>>=
 int ureadline (char *s, int maxlength, boolean echo) {
@@ -21523,7 +21549,7 @@ int ureadline (char *s, int maxlength, boolean echo) {
 };
 @ %def ureadline
 
-\pagebreak
+\softpagebreak
 
 Since [[gets]]\marginnote{\texttt{gets}} is a traditional Unix function for reading from standard input, we provide it as a macro that uses [[ureadline]] with a maximum string length of 9999 characters. Note that using [[gets]] is deprecated since an application cannot control the length of the input which is likely to cause problems when the reserved buffer overflows due too overly long input.
 
@@ -21649,7 +21675,7 @@ int chdir (const char *path) {
 
 
 
-\pagebreak
+\softpagebreak
 \section{The Minix Filesystem}
 \label{sec:fs:minix-overview}%
 \index{Minix!filesystem}\index{filesystem!Minix}%
@@ -21689,7 +21715,7 @@ machine and trying to understand some of its properties. For that purpose
 we format a floppy image with the Minix filesystem. We create a 1440 KByte
 image file with \verb#dd#:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<create 1.4 MB disk file>>=
@@ -21853,7 +21879,7 @@ The \emph{inode bitmap}\marginnote{inode bitmap} starts at position \hex{800} in
 
 Those five ones represent inode numbers 0--4---however, there is no inode 0. This is what the \emph{zone bitmap}\marginnote{zone bitmap} (that starts at offset \hex{c00} in the image) looks like:
 
-\pagebreak
+\softpagebreak
 
 {\small
 \begin{Verbatim}
@@ -22119,7 +22145,7 @@ how many blocks are used.
 Again, the zone map may be larger than one block, so we have to
 find out which block we need to read via a similar calculation.
 
-\pagebreak
+\softpagebreak
 
 <<minix filesystem implementation>>=
 byte mx_get_zmap_bit (int device, int i) {
@@ -22380,7 +22406,7 @@ offset = 512; size = 32;
 memcpy (block + offset, &data, size);
 @ works as expected. The following example program [[offset-test.c]] shows the difference:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<offset-test.c>>=
@@ -22429,7 +22455,7 @@ int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr,
                          int wr_flag);
 @ which can do both; the flag [[wr_flag]] decides about the direction.
 
-\pagebreak
+\softpagebreak
 
 <<minix filesystem implementation>>=
 int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr, 
@@ -22480,7 +22506,7 @@ int mx_read_inode (int device, int i, struct minix2_inode *inodeptr) {
 }
 @ %def mx_read_inode
 
-\pagebreak
+\softpagebreak
 
 <<minix filesystem implementation>>=
 int mx_write_inode (int device, int i, struct minix2_inode *inodeptr) {
@@ -22775,7 +22801,7 @@ The last block of constants can be used for identifying the type of a file. This
 
 We will explain this in more detail in Chapter~\ref{chap:ulix:usersgroups} where we discuss users and groups and also add permission checking code to the filesystem functions from this chapter.
 
-\pagebreak
+\softpagebreak
 
 
 \subsection{Opening and Closing Files}
@@ -22903,7 +22929,7 @@ int mx_pathname_to_ino (int device, const char *path) {
 };
 @ %def mx_pathname_to_ino
 
-\pagebreak
+\softpagebreak
 
 Inside the loop we pick the next sub-path and perform the inode lookup. We know that we're done when [[search]] points to the [['\0']] character (the end of the pathname):
 
@@ -22967,7 +22993,7 @@ int mx_get_free_inodes_entry () {
 }
 @ %def mx_get_free_inodes_entry
 
-\pagebreak
+\softpagebreak
 
 <<minix filesystem implementation>>=
 int mx_get_free_status_entry () {
@@ -22994,7 +23020,7 @@ int mx_open (int device, const char *path, int oflag);
 \label{fig:mx-open-calls-who}
 \end{figure}
 
-\pagebreak
+\softpagebreak
 
 
 \subsubsection{\texttt{mx\_open}}
@@ -23194,7 +23220,7 @@ int mx_close (int mfd) {
 
 We provide an [[mx_reopen]] function that is used when file descriptors are duplicated by [[fork]], it is then called by [[u_reopen]]:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<function prototypes>>=
@@ -23281,7 +23307,7 @@ int mx_lseek (int mfd, int offset, int whence) {
 
 With all these preparations we can now approach the read and write operations which work on open files.
 
-\pagebreak
+\softpagebreak
 
 \subsubsection{\texttt{mx\_read}}
 
@@ -23332,7 +23358,7 @@ if (endbyte >= inode->i_size) {
 
 With [[startbyte]] and [[endbyte]] set, we can easily calculate the logical blocks:
 
-\pagebreak
+\softpagebreak
 
 <<[[mx_read]]>>=
 int startblock = startbyte / BLOCK_SIZE;
@@ -23596,7 +23622,7 @@ int mx_create_new_zone (int device, int blockno, struct int_minix2_inode *inode)
 \noindent
 with the following three cases for direct, indirect and double indirect blocks---they are similar to the three cases in the [[fileblocktozone]] function. If we deal with a direct zone, we can directly enter the zone number in the inode:
 
-\pagebreak
+\softpagebreak
 
 <<create new zone: direct>>=
 // the first 7 zone numbers (0..6) are in the inode:
@@ -23866,7 +23892,7 @@ for (int i = 0;  i < 7;  i++) {
 }
 @
 
-\pagebreak
+\softpagebreak
 
 \index{single indirection}%
 For single indirection, we clear both the zone map entries for the indirection block itself and all the blocks it points to.
@@ -23921,7 +23947,7 @@ if (inode.i_zone[8] != 0) {
 }
 @
 
-\pagebreak
+\softpagebreak
 
 Last, we free the inode:
 
@@ -24078,7 +24104,7 @@ void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inod
 
 When we truncate a file, the single and double indirection blocks themselves remain in use (and linked by the inode); they will however be destroyed when the file is finally deleted, and they will also be reused when the file grows again.
 
-\pagebreak
+\softpagebreak
 
 
 \subsection{Making and Removing Directories}
@@ -24247,7 +24273,7 @@ only the [[.]] and [[..]] entries. Our
 boolean mx_directory_is_empty (int device, const char *path);
 @ %
 
-\pagebreak
+\softpagebreak
 \noindent
 function expects that the provided [[path]] argument is already a
 (device-local) absolute path, i.\,e., it starts with a slash. It does
@@ -24311,7 +24337,7 @@ int mx_stat (int device, const char *path, struct stat *buf);
 function which simply locates the inode and copies the data
 into a [[struct stat]] variable:
 
-\pagebreak
+\softpagebreak
 
 <<minix filesystem implementation>>=
 int mx_stat (int device, const char *path, struct stat *buf) {
@@ -24572,7 +24598,7 @@ struct dev_filestat {
 };
 @ %def dev_filestat
 
-\pagebreak
+\softpagebreak
 
 \noindent
 and allow up to 32 simultaneously open files:
@@ -24989,7 +25015,7 @@ mov reg3, length            ; for "rep"
 rep insl                    ; read data (loop)
 @
 
-\pagebreak
+\softpagebreak
 
 The [[rep]] prefix in the final statement uses the [[length]] argument
 stored in some register to repeat the [[insl]] instruction [[length]]
@@ -25120,7 +25146,7 @@ byte devminor (word device)            { return (device & 0xff); }
 Defining some constants makes our life easier in the following
 implementations:
 
-\pagebreak
+\softpagebreak
 
 % #define MAJOR_RAM     1
 <<constants>>=
@@ -25764,7 +25790,7 @@ int serial_disk_non_blocking_rw () {
 \noindent
 Writing is the simpler task: we only send the write command and the data via the serial port; we need not wait for a response since the serial port controller will not send one. 
 
-\pagebreak
+\softpagebreak
 
 <<serial disk: write a buffer>>=
 uart2putc (CMD_PUT);  serial_disk_send_sector_number (entry->secno);
@@ -26107,7 +26133,7 @@ present our hard disk and floppy disk drivers.
 
 
 
-\pagebreak
+\softpagebreak
 \section{The Hard Disk Controller}
 \label{sec:hard-disk-controller}%
 
@@ -26219,7 +26245,7 @@ outportb (IO_IDE_SEC_COUNT, 1);                // one sector
 @
 \end{itemize}
 
-\pagebreak
+\softpagebreak
 
 \begin{itemize}
 \item Via the four ports \hexrange{1f3}{1f6}, we can specify the 28 bits of a
@@ -26403,7 +26429,7 @@ write operation.
 
 We also need some global variables: [[hd_buf]] is a buffer that can store one sector, [[hd_lock]] is used for locking disk access, and [[hd_direction]] will always be set to one of the [[HD_OP_*]] constants to indicate the current transfer direction.
 
-\pagebreak
+\softpagebreak
 
 <<global variables>>=
 char hd_buf[HD_SECSIZE];
@@ -26698,7 +26724,7 @@ void ata_init () {
 
 
 
-\pagebreak
+\softpagebreak
 \section{The Floppy Controller}
 \label{sec:floppy}
 \index{hardware!floppy disk}%
@@ -26761,7 +26787,7 @@ These ports are the following:
 #define IO_FLOPPY_RATE        0x3f7   // configuration control register
 @ %def IO_FLOPPY_OUTPUT IO_FLOPPY_STATUS IO_FLOPPY_COMMAND IO_FLOPPY_RATE
 
-\pagebreak
+\softpagebreak
 
 In most cases we will use the function [[fdc_out]] to send a command
 to the controller and read in the results with [[fdc_getresults]]. These
@@ -27218,7 +27244,7 @@ void fdc_wakeup ();
 %started, 
 At any given time there can only be one active floppy operation, because (as you will see in the implementation of [[fdc_read_sector]] and [[fdc_write_sector]]), all read and write operations are critical sections, protected by the lock [[fdc_lock]]. So for [[fdc_wakeup]] we just wake the first process in the queue as there can only be one.
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void fdc_wakeup () {
@@ -27357,7 +27383,7 @@ Via [[fdc_getresults]] we check whether the seek operation was successful: In th
 
 The commands [[FLOPPY_SEEK]] and [[FLOPPY_SENSE]] perform the seek operation and request status information from the floppy drive which is required after every command.
 
-\pagebreak 
+\softpagebreak
 
 <<constants>>=
 #define FLOPPY_SEEK                     0x0f
@@ -27884,7 +27910,7 @@ so we need space for 32 addresses, and we need to store $2 \times 32$ bits
 in each process for pending signals and blocked signals: A signal handler
 is stored as its address:
 
-\pagebreak
+\softpagebreak
 
 \begin{table}[h!]
 \centering
@@ -27964,7 +27990,7 @@ two variables [[sig_pending]] and [[sig_blocked]] for storing those bits:
   unsigned long sig_blocked;
 @
 
-\pagebreak
+\softpagebreak
 
 For every signal number [[i]] and each state of a process there are several
 possibilities:
@@ -28188,7 +28214,7 @@ switch (tcb->state) {
 }
 @
 
-\pagebreak
+\softpagebreak
 
 Note that we need not (and do not) perform any checks in this function: [[u_kill]] 
 can be called by the kernel itself (which may send any signal to any process), 
@@ -28624,7 +28650,7 @@ Note that it would be more efficient to directly implement the access checks in 
 
 In each step both user, group and world access permissions need to be considered: for example, if user permissions allow access to the first directory, group permissions allow access to the second directory and world permissions allow access to the third directory, then that is an acceptable sequence. Only if none of the directory permissions allow access (somewhere in the path), access must be denied.
 
-\pagebreak
+\softpagebreak
 
 We start with the implementation of
 
@@ -28941,7 +28967,7 @@ void syscall_setegid (context_t *r);
 void syscall_login   (context_t *r);
 @
 
-\pagebreak
+\softpagebreak
 
 <<syscall functions>>=
 void syscall_setuid (context_t *r) {
@@ -28982,7 +29008,7 @@ install_syscall_handler (__NR_login, syscall_login);
 
 (Note that the syscall numbers [[__NR_setreuid32]] and [[__NR_setregid32]] do not really match the corresponding functions ([[seteuid]] and [[setegid]]), but they are the closest candidates, so we chose them instead of reserving new numbers. We must, however, declare the system call number [[__NR_login]]:
 
-\pagebreak
+\softpagebreak
 
 <<public constants>>=
 #define __NR_login 523
@@ -29034,7 +29060,7 @@ int getpwuid_r (word uid, struct passwd *pwd,
 %
 have to read the password file, search it for the username (or user ID) and then fill the supplied data structure. Since both reading the file and storing the data in the structure are the same in both functions, we use two code chunks that deal with these tasks.
 
-\pagebreak
+\softpagebreak
 
 <<ulixlib function implementations>>=
 int getpwnam_r (const char *name,   struct passwd *pwd, 
@@ -29133,7 +29159,7 @@ word getgid  ();
 word getegid ();
 @ %
 
-\pagebreak
+\softpagebreak
 
 \noindent
 Since such functions are never needed in the kernel (where functions can simply look at the thread control block), we provide a simplified mechanism for quick access to these IDs:
@@ -29183,7 +29209,7 @@ install_syscall_handler (__NR_query_ids, syscall_query_ids);
 \index{file!change owner, group or permissions}%
 All Unix systems provide system calls and library functions which allow users to change the owner, group and access permissions of any file or directory for which they have write access; \UlixI{} is no different. We start with the kernel-internal functions:
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<function prototypes>>=
@@ -29224,7 +29250,7 @@ int u_chown (const char *path, short owner, short group) {
 
 The implementation of [[u_chmod]] looks almost identical to [[u_chown]], except that the number of arguments taken and passed to [[mx_chown]] or [[mx_chmod]] is different and regular users are allowed to change the access permissions (but not the ownership or owner group), so we don't need the check for the [[root]] user:
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 int u_chmod (const char *path, word mode) {
@@ -29487,7 +29513,7 @@ int atoi8 (char *s) {   // same as atoi, but with octal numbers
 
 We define two macros [[strequal]] (strings are equal) and [[strdiff]] (strings are different) which use [[strcmp]]:
 
-\pagebreak
+\softpagebreak
 
 <<public macro definitions>>=
 #define strequal(s1,s2) (!strcmp((s1),(s2)))
@@ -29598,7 +29624,7 @@ The kernel uses the functions
 int printf  (const char *format, ...);
 int sprintf (char *out, const char *format, ...);
 @ %
-\pagebreak
+\softpagebreak
 
 \noindent
 and we have to define [[putchar]] as [[kputch]] so that [[printf]] will call the right character output function.
@@ -30093,7 +30119,7 @@ void statusline_blue () {
 
 Finally, this is the kernel shell. It reads in a command and calls [[ksh_run_command]].
 
-\pagebreak
+\softpagebreak
 
 <<function implementations>>=
 void kernel_shell () {
@@ -30386,7 +30412,7 @@ Any version of Linux\index{Linux!Ulix development}\index{Debian Linux (Ulix deve
 
 Early versions of \UlixI{} had to be compiled with version 4.4 of the GNU C compiler\index{GNU C compiler} [[gcc]] (\url{https://gcc.gnu.org/}), because the creation of processes and the context switch depended on the exact layout of the stack frames that this version generated. This is no longer the case: the current version was tested with GCC 13.1 and also accepted by the stricter GCC 14.2. On machines whose native compiler does not create x86 code (or no ELF files, as on OS~X) you need a cross compiler for the target \verb#i686-elf# or \verb#x86_64-elf#.
 
-\pagebreak
+\softpagebreak
 \item \textbf{NASM assembler}
 \vspace{-1mm}%
 
@@ -30407,11 +30433,7 @@ You have to install the [[noweb]] package (\url{http://www.cs.tufts.edu/~nr/nowe
 \vspace{-1mm}%
 
 \pcindex{XeLaTeX}{\XeLaTeX{}}\pcindex{LaTeX}{\LaTeX{}}
-In order to reproduce a PDF version of this book, you will need the \XeLaTeX{} variant of the \LaTeX{} document preparation system (\url{http://www.xelatex.org/}, \url{http://www.latex-project.org/}). Depending on your Linux distribution, installing \LaTeX{} might not lead to a full installation (that contains \XeLaTeX{}). On Debian Linux [[apt-get install texlive-xetex]] should fetch and install the required packages. You will also need a \verb#noweb# package for \XeLaTeX{} that is available from the \UlixI{} project website via
-\begin{Verbatim}
-wget http://ulixos.org/files/0.12/noweb.sty
-\end{Verbatim}
-You can instead use the default \verb#noweb.sty# file that might be installed on your machine, but then the layout will look a bit different.
+In order to reproduce a PDF version of this book, you will need the \XeLaTeX{} variant of the \LaTeX{} document preparation system (\url{http://www.xelatex.org/}, \url{http://www.latex-project.org/}). Depending on your Linux distribution, installing \LaTeX{} might not lead to a full installation (that contains \XeLaTeX{}). On Debian Linux you need the packages [[texlive-xetex]], [[texlive-latex-extra]], [[texlive-fonts-extra]] and [[texlive-lang-german]]. The command \verb#make pdf# creates the file \path!ulix.pdf!. It uses the modified \verb#noweb.sty# from the \path!tex-build/! directory. This version of the book was typeset with \TeX{}~Live~2025. The font Menlo is only available on Apple computers; on other systems DejaVu Sans Mono is used instead.
 
 \item \textbf{mtools}
 \vspace{-1mm}%
@@ -30597,6 +30619,8 @@ The development root folder contains the following makefile that will make kerne
 \columnsep=1cm
 \columnseprule=.4pt
 \begin{multicols}{2}
+%BEGIN NOSYNTAX
+%nouse
 <<Makefile>>=
 all: tools bin
 
@@ -30623,6 +30647,7 @@ mkfs:
 
 .PHONY: all pdf bin run runs emulate nolog vm-disks tools clean mkfs
 @
+%END NOSYNTAX
 \end{multicols}
 
 The settings for the compiler, the assembler and the linker are the same for the kernel, the library and the applications, so the makefiles include them from a common file \path!toolchain.mk!. \UlixI{} is a 32-bit system, but most of today's compilers create 64-bit code by default. The makefile searches for a compiler and binutils for the x86 architecture (a cross compiler or the native one of a Linux PC) and tells it to create 32-bit code. The long list of options is needed because modern compilers make assumptions about the environment of a program that are not valid for an operating system kernel: They use SSE registers, create position-independent code, add calls to stack checking functions, or replace loops with calls of [[memcpy]] or [[memset]].
@@ -30691,6 +30716,7 @@ The kernel can also be compiled with optimization (e.\,g.\ [[make CFLAGS=-O1]]),
 
 The \path!bin-build/! directory is used for compiling the kernel source file \path!ulix.c!, assembling the Assembler source file \path!start.asm! and linking the generated object files to create the kernel binary \path!ulix.bin!.
 
+%BEGIN NOSYNTAX
 %nouse
 <<bin-build/Makefile>>=
 all: build
@@ -30779,11 +30805,13 @@ vm-disks:
 .PHONY: all build extract parse asm compile linking mtools objdump clean \
   run runs nolog emulate vm-disks
 @
+%END NOSYNTAX
 
 [[make run]] starts [[qemu]] with hardware virtualization\index{virtualization} (via KVM on Linux and via the Hypervisor framework on a Mac with an Intel CPU), and if that is not available, [[qemu]] emulates the CPU. [[make emulate]] always uses the emulation. If you want to use a different virtualization program, [[make vm-disks]] converts the images of the two hard disks to the formats that VirtualBox and VMware understand; the floppy images can be used without a conversion. The virtual machine needs an IDE controller (PIIX3 or PIIX4), a floppy controller and 64~MByte of memory, and it must boot from the floppy disk in BIOS mode.
 
 The \path!lib-build/! directory is used for compiling the user mode library (from its source files \path!ulixlib.c! and \path!ulixlib.h!) and the user mode applications in \path!lib-build/tools/!. The generated \UlixI{} binaries will be placed in \path!lib-build/diskfiles/! and then copied to the hard disk image file \path!bin-build/minixdata.img!. For that task we use the Python program \path!minixfs.py! which can modify a Minix filesystem without mounting it (see Section~\ref{sec:minixfs-py}), so neither Linux nor administrator privileges are needed.
 
+%BEGIN NOSYNTAX
 %nouse
 <<lib-build/Makefile>>=
 all: build
@@ -30827,6 +30855,7 @@ clean:
 
 .PHONY: all build extract compile image clean-image clean
 @
+%END NOSYNTAX
 
 We've already shown the [[<<lib-build/tools/Makefile>>]] code chunk when we introduced ELF binaries.
 
@@ -30876,32 +30905,54 @@ SECTIONS {
 
 \path!tex-build/! is the folder in which you can recreate the PDF file of this book.
 
+%BEGIN NOSYNTAX
 %nouse
 <<tex-build/Makefile>>=
-TEX=xelatex -8bit -shell-escape
+# creates ../ulix.pdf from ../ulix-book.nw; needs XeLaTeX (pdflatex cannot
+# use the OpenType fonts), bibtex, makeindex, noweb and Python 3
 
-all:
+TEX    = xelatex -8bit -interaction=nonstopmode -halt-on-error
+RUNTEX = $(TEX) tmp > tmp.screen || { tail -n 30 tmp.screen; exit 1; }
+PYTHON = python3
+OUTPUT = ../ulix.pdf
+
+all: $(OUTPUT)
+
+$(OUTPUT): ../ulix-book.nw ulix-book.bib noweb.sty bchart.sty diss.ist \
+           hge-is-alpha.bst grep-patterns filter-uses.py Makefile
+	# preprocessing
 	grep -v "REMOVE_DEBUGGING_CODE" ../ulix-book.nw > tmp.nw
 	nodefs -auto cee tmp.nw | sort -u > noweb.defs
 	grep -v -f grep-patterns noweb.defs > noweb.filtered.defs
 	noweave -indexfrom noweb.filtered.defs -delay tmp.nw > tmp.tex.in
-	./filter-uses.py < tmp.tex.in > tmp.tex
-	sed -ie "s/SCRIPTBUILDDATE/`LANG=C date`/" tmp.tex
-	sed -ie 's/<=/≤/g' tmp.tex
-	sed -ie 's/>=/≥/g' tmp.tex
-	$(TEX) tmp
+	$(PYTHON) filter-uses.py < tmp.tex.in > tmp.tex.filtered
+	sed -e "s/SCRIPTBUILDDATE/`LC_ALL=C date`/" \
+	    -e 's/<=/≤/g' -e 's/>=/≥/g' \
+	    -e 's/@<<module\.\([ch]\)>≥/@<<module.\1@>>=/' \
+	    tmp.tex.filtered > tmp.tex
+
+	# processing: table of contents, bibliography and index need several runs
+	$(RUNTEX)
 	bibtex tmp
-	makeindex tmp.idx
+	makeindex -s diss.ist tmp.idx
 	noindex tmp
-	$(TEX) tmp
-	$(TEX) tmp
-	mv tmp.pdf ../ulix-book.pdf
+	$(RUNTEX)
+	$(RUNTEX)
+	# repeat until the page references are stable (at most four times)
+	for i in 1 2 3 4; do \
+	  grep -q 'Rerun to get cross' tmp.log || break; \
+	  $(RUNTEX); \
+	done
+	mv tmp.pdf $(OUTPUT)
 
 clean:
-	rm -f ./tmp.*
-@
+	rm -f ./tmp.* noweb.defs noweb.filtered.defs
 
-(Note that the three [[sed]] commands are shown wrong in this code chunk, the first one replaces \verb#SCRIPT#\verb#BUILD# with today's date, the second and third ones replace \verb#<#\verb#=# and \verb#>#\verb#=# with \verb#≤# and \verb#≥# which you cannot see here because the transformation was also applied to those lines. Extracting the Makefile gives you a correct file.)
+.PHONY: all clean
+@
+%END NOSYNTAX
+
+(Note that the [[sed]] command is shown wrong in this code chunk: It replaces \verb#SCRIPT#\verb#BUILD#\verb#DATE# with today's date, and \verb#<#\verb#=# and \verb#>#\verb#=# with \verb#≤# and \verb#≥#, which you cannot see here because the transformation was also applied to those lines. Extracting the Makefile gives you a correct file.)
 
 
 \subsection{The Assembler Pre-Parser}
@@ -30909,6 +30960,7 @@ clean:
 \index{Assembler language!pre-processor}The following Python program performs transformations of a simplified inline assembler syntax to the regular syntax (as expected by the GNU C compiler).
 
 \label{code:assembler parser}
+%BEGIN NOSYNTAX
 %nouse
 <<bin-build/assembler-parser.py>>=
 #!/usr/bin/env python3
@@ -30972,6 +31024,7 @@ with open(sys.argv[1], encoding="latin-1", newline="\n") as infile:
 with open(sys.argv[2], "w", encoding="latin-1", newline="\n") as outfile:
     outfile.writelines(result)
 @
+%END NOSYNTAX
 
 
 \subsection{Modifying Minix Filesystem Images}
@@ -31386,12 +31439,18 @@ The \path!module.c! function must provide an [[initialize_module]] function whic
 
 The \path!filter-uses.py! script enables the limited pretty-printing that we have used in this book. It replaces brackets (\verb#()[]{}#), exclamation marks, \verb!#include! and \verb!#define! statements and C and Assembler comments with highlighted versions.
 
+%BEGIN NOSYNTAX
 %nouse
 <<tex-build/filter-uses.py>>=
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
-import fileinput
+import sys
 from re import sub
+
+# Markers are LaTeX comments (percent sign and text). noweave may put them behind
+# the end of a code chunk. (Program lines which contain a marker do not count.)
+def marker (line, text):
+  return line.split (r"\nwbegindocs{")[-1].split ("}")[-1].startswith ("%" + text)
 
 deletemode = False
 codemode = False
@@ -31399,25 +31458,27 @@ asmmode = False
 breakmode = False
 nosyntaxmode = False
 
-for line in fileinput.input():
-  line = line[:-1]   # remove \n
+sys.stdin.reconfigure (encoding="utf-8")
+sys.stdout.reconfigure (encoding="utf-8")
+
+for line in sys.stdin:
+  line = line.rstrip ("\n")
   if line == "%nouse":
     deletemode = True
-    # print "% DELETE MODE ON"
 
-  if "%BEGIN ASM CHUNK" in line:
+  if marker (line, "BEGIN ASM CHUNK"):
     asmmode = True
   
-  if "%END ASM CHUNK" in line:
+  if marker (line, "END ASM CHUNK"):
     asmmode = False
 
-  if "%BEGIN NOSYNTAX" in line:
+  if marker (line, "BEGIN NOSYNTAX"):
     nosyntaxmode = True
   
-  if "%END NOSYNTAX" in line:
+  if marker (line, "END NOSYNTAX"):
     nosyntaxmode = False
 
-  if "%BREAK BEFORE DEFINES" in line:
+  if marker (line, "BREAK BEFORE DEFINES"):
     breakmode = True
 
   if "nwendcode" in line:
@@ -31427,26 +31488,34 @@ for line in fileinput.input():
     line = sub (r"\\nwindexdefn", r"\\pagebreak\\nwindexdefn", line)
     breakmode = False
 
+  # names in comments end in "_" if noweb shall not treat them as identifiers
+  if codemode and not nosyntaxmode and "//" in line:
+    code, comment = line.split ("//", 1)
+    comment = sub (r"([a-zA-Z0-9])_(?![a-zA-Z0-9_])", r"\1", comment)
+    line = code + "//" + comment
+
   if not nosyntaxmode:
 
     if codemode == True:
       if asmmode == False:
         # highlight C comments
-        line = sub (r"(//.*)$", r"{\\green\\emph{\1}}", line)
-        line = sub (r"/\*", r"{\\green\\emph{/*", line)
+        line = sub (r"(//.*)$", r"\\Green{\\emph{\1}}", line)
+        line = sub (r"/\*", r"\\Green{\\emph{/*", line)
         line = sub (r"\*/", r"*/}}", line)
       else:
         # highlight ASM comments
-        line = sub (r"(;.*)$", r"{\\green\\emph{\1}}", line)
-      line = sub (r"\(", r"{\\lightblue{}(}", line)
-      line = sub (r"\)", r"{\\lightblue{})}", line)
-      line = sub (r"\[", r"{\\red{}[}", line)
-      line = sub (r"\]", r"{\\red{}]}", line)
-      line = sub (r"!", r"{\\red{}!}", line)
-      line = sub (r"\\\{", r"{\\orange{}\\{}", line)
-      line = sub (r"\\\}", r"{\\orange{}\\}}", line)
+        line = sub (r"(;.*)$", r"\\Green{\\emph{\1}}", line)
+      line = sub (r"\(", r"\\Lightblue{(}", line)
+      line = sub (r"\)", r"\\Lightblue{)}", line)
+      line = sub (r"\[", r"\\Red{[}", line)
+      line = sub (r"\]", r"\\Red{]}", line)
+      line = sub (r"!", r"\\Red{!}", line)
+      line = sub (r"\\\{", r"\\Orange{\\{}", line)
+      line = sub (r"\\\}", r"\\Orange{\\}}", line)
       for keyword in (r"#define", r"#include"):
         line = sub (keyword, r"\\emph{"+keyword+r"}", line)
+      # for typ in (r"for ", r"if ", r"else ", r"void ", r"uint ", r"int ", r"char ", r"word ", r"byte ", r"unsigned ", r"short "):
+      #   line = sub (typ, r"\\textbf{"+typ+r"}", line)
   
   if "nwenddeflinemarkup" in line:
     codemode = True
@@ -31455,11 +31524,11 @@ for line in fileinput.input():
     line = sub (r"nwidentuses.*nwindexuse", r"nwindexuse", line)
     deletemode = False
   
-  print line
-@ %
+  print (line)
+@
 %END NOSYNTAX
 
-\pagebreak
+\softpagebreak
 
 For those readers who might want to modify the build process, we give some more details in the following sections.
 
@@ -31569,7 +31638,7 @@ Similar to \verb#hexdump#, here's an implementation of [[bindump]]. The tool has
 
 The tool was helpful during the early implementation phase of the Minix filesystem since it allowed to print the inode and zone bitmaps in a readable form. It is not automatically extracted from the book sources, but you can copy and paste its code from \path!ulix-book.nw! if you want to use it, too.
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<bindump source code>>=
@@ -31905,7 +31974,7 @@ int strncmp (const char *s1, const char *s2, size_t n);
 
 
 
-\pagebreak
+\softpagebreak
 \section{Pointer Arithmetic}
 \label{appendix:c:pointerarithmetic}%
 \index{C programming language!pointer arithmetic}%
@@ -31948,7 +32017,7 @@ char *strcpy (char *dest, char *src) {
 \noindent
 Now why is this section titled \emph{Pointer Arithmetic}? If we were to work with integer arrays (instead of character arrays), we might also be interested in a copy function, let's call it \verb#intarrcpy()# (integer array copy). Its implementation looks almost identical to the second \verb#strcpy()# version, with all occurrences of ``\verb#char#'' replaced with ``\verb#int#'':
 
-\pagebreak
+\softpagebreak
 
 %nouse
 <<copying a 0-terminated integer array>>=
@@ -32590,8 +32659,8 @@ The following entries do not refer to educational operating systems, but to book
 \begin{adjmulticols}{1}{0cm}{-2.92cm}
 
 \let\OLDurl\url%
-\newcommand\myQ[1]{\href{#1}{\Q{#1}}}
-\renewcommand\url[1]{\href{#1}{\Q{#1}}}
+\newcommand\myQ[1]{\href{#1}{\nolinkurl{#1}}}   % used in ulix-book.bib
+\renewcommand\url[1]{\href{#1}{\nolinkurl{#1}}}
 \newcommand\showURL{}
 
 \bibliography{ulix-book}

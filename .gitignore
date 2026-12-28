@@ -1,0 +1,5 @@
+ulix.pdf
+tex-build/tmp.*
+tex-build/noweb.defs
+tex-build/noweb.filtered.defs
+__pycache__/

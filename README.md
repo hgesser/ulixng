@@ -21,8 +21,18 @@ You need GNU make, nasm, noweb, mtools, Python 3, qemu, and a gcc with binutils 
     make run        # start Ulix: virtualized (KVM / Hypervisor.framework) if possible, else emulated
     make emulate    # always emulate the CPU
     make mkfs       # create a new, clean root disk
+    make pdf        # typeset the book (ulix.pdf)
 
 Two users are logged in automatically: esser on the first console, root on the second one ([Alt-2]). [Ctrl-L] switches between the German and English keyboard layout.
+
+## The book as PDF
+
+`make pdf` creates `ulix.pdf` from `ulix-book.nw` (this takes a few minutes). You need XeLaTeX, not pdflatex, because the book uses OpenType fonts:
+
+* **Linux (Debian/Ubuntu):** `apt install texlive-xetex texlive-latex-extra texlive-fonts-extra texlive-lang-german texlive-bibtex-extra`
+* **macOS:** MacTeX or a full TeX Live installation
+
+`ulix-book.pdf` is the original edition of 2015. It does not contain the changes of Ulix-NG.
 
 ## Other virtual machines
 

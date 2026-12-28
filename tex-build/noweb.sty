@@ -167,7 +167,9 @@ I'll try to avoid such incompatible changes in the future.}%
                  \let\do=\nw@makeother \verbatim@nolig@list \do@noligs\`
                \fi
     \setupcode \frenchspacing \@vobeyspaces
-  \nowebsize \setupcode
+  % \setupcode calls \obeyspaces which redefines the active space in current
+  % LaTeX versions; without \@vobeyspaces the indentation would be lost
+  \nowebsize \setupcode \@vobeyspaces
   \let\maybehbox\mbox }
   \newskip\nwcodetopsep \nwcodetopsep = 3pt plus 1.2pt minus 1pt
   \let\nowebsize=\normalsize

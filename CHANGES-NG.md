@@ -47,3 +47,4 @@ All changes were made in the literate document `ulix-book.nw` (code and explanat
 * `lib-build/minixfs.py` writes files into Minix images. The build no longer needs a Linux VM, ssh, sudo or loop mounts.
 * `assembler-parser.py` works with Python 3.
 * The makefiles in the repository and in the book are now identical.
+* `make pdf` works with a current TeX Live (tested with TeX Live 2025 on macOS) and Python 3, and writes `ulix.pdf`. LaTeX errors now stop the build. The preamble no longer uses removed packages and commands (`scrpage2`, the old font commands, `inputenc` with XeLaTeX) and loads the fonts from TeX Live; `noweb.sty` keeps the indentation of the code with current LaTeX versions.

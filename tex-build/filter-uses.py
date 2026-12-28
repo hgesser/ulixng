@@ -1,8 +1,12 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
-
-import fileinput
+import sys
 from re import sub
+
+# Markers are LaTeX comments (percent sign and text). noweave may put them behind
+# the end of a code chunk. (Program lines which contain a marker do not count.)
+def marker (line, text):
+  return line.split (r"\nwbegindocs{")[-1].split ("}")[-1].startswith ("%" + text)
 
 deletemode = False
 codemode = False
@@ -10,25 +14,27 @@ asmmode = False
 breakmode = False
 nosyntaxmode = False
 
-for line in fileinput.input():
-  line = line[:-1]   # remove \n
+sys.stdin.reconfigure (encoding="utf-8")
+sys.stdout.reconfigure (encoding="utf-8")
+
+for line in sys.stdin:
+  line = line.rstrip ("\n")
   if line == "%nouse":
     deletemode = True
-    # print "% DELETE MODE ON"
 
-  if "%BEGIN ASM CHUNK" in line:
+  if marker (line, "BEGIN ASM CHUNK"):
     asmmode = True
   
-  if "%END ASM CHUNK" in line:
+  if marker (line, "END ASM CHUNK"):
     asmmode = False
 
-  if "%BEGIN NOSYNTAX" in line:
+  if marker (line, "BEGIN NOSYNTAX"):
     nosyntaxmode = True
   
-  if "%END NOSYNTAX" in line:
+  if marker (line, "END NOSYNTAX"):
     nosyntaxmode = False
 
-  if "%BREAK BEFORE DEFINES" in line:
+  if marker (line, "BREAK BEFORE DEFINES"):
     breakmode = True
 
   if "nwendcode" in line:
@@ -37,6 +43,12 @@ for line in fileinput.input():
   if breakmode and "nwindexdefn" in line:
     line = sub (r"\\nwindexdefn", r"\\pagebreak\\nwindexdefn", line)
     breakmode = False
+
+  # names in comments end in "_" if noweb shall not treat them as identifiers
+  if codemode and not nosyntaxmode and "//" in line:
+    code, comment = line.split ("//", 1)
+    comment = sub (r"([a-zA-Z0-9])_(?![a-zA-Z0-9_])", r"\1", comment)
+    line = code + "//" + comment
 
   if not nosyntaxmode:
 
@@ -68,4 +80,4 @@ for line in fileinput.input():
     line = sub (r"nwidentuses.*nwindexuse", r"nwindexuse", line)
     deletemode = False
   
-  print line
+  print (line)
