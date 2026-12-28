@@ -91,6 +91,8 @@ v0.13  2015/09/02  Modified version (error fixes).
 // old line comment removed
 #define ELF_PT_LOAD 1
 // old line comment removed
+#define MAX_USER_STACK_SIZE (1024*1024)
+// old line comment removed
 #define MAX_SWAP_FRAMES 16384
 // old line comment removed
 #define PG_MAX_COUNTERS 1024
@@ -191,6 +193,7 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 // old line comment removed
 #define BUFFER_CLEAN 0
 #define BUFFER_DIRTY 1
+#define BUFFER_FROM_DISK 2
 // old line comment removed
 #define BUF_STAT_NEW      0
 #define BUF_STAT_TRANSFER 1
@@ -212,6 +215,7 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define IDE_BSY       0x80     // 0b10000000  (bit 7),  device busy
 #define IDE_DRDY      0x40     // 0b01000000  (bit 6),  device ready
 #define IDE_DF        0x20     // 0b00100000  (bit 5),  drive fault
+#define IDE_DRQ       0x08     // 0b00001000  (bit 3),  data request
 #define IDE_ERR       0x01     // 0b00000001  (bit 0),  error
 // old line comment removed
 // IDE output
@@ -229,6 +233,8 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define HD_OP_NONE    -1
 
 #define HD_SECSIZE   512
+// old line comment removed
+#define IDE_MAX_POLLS 5000000
 // old line comment removed
 #define IO_FLOPPY_OUTPUT      0x3f2   // digital output register (DOR)
 #define IO_FLOPPY_STATUS      0x3f4   // main status register (MSR)
@@ -495,6 +501,8 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define SIGUSR1   30
 #define SIGUSR2   31
 // old line comment removed
+#define __NR_sigreturn 527
+// old line comment removed
 #define __NR_login 523
 // old line comment removed
 #define QUERY_UID  0
@@ -504,7 +512,7 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define __NR_query_ids 524
 // old line comment removed
 #define UNAME "Ulix-i386 0.13"
-#define BUILDDATE "Do  3 Sep 2015 15:41:31 CEST"
+#define BUILDDATE "Mon Dec 28 12:50:05 CET 2026"
 // old line comment removed
 #define asm __asm__
 // old line comment removed
@@ -544,12 +552,6 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 // old line comment removed
 #define current_pid  (thread_table[current_task].pid)
 #define current_ppid (thread_table[current_task].ppid)
-// old line comment removed
-#define COPY_VAR_TO_ESP(x)  asm volatile ("mov %0, %%esp" :         : "r"(x) )
-#define COPY_VAR_TO_EBP(x)  asm volatile ("mov %0, %%ebp" :         : "r"(x) )
-#define COPY_ESP_TO_VAR(x)  asm volatile ("mov %%esp, %0" : "=r"(x)          )
-#define COPY_EBP_TO_VAR(x)  asm volatile ("mov %%ebp, %0" : "=r"(x)          )
-#define WRITE_CR3(x)        asm volatile ("mov %0, %%cr3" :         : "r"(x) )
 // old line comment removed
 #define CONVERT_BCD(bcd) (((bcd >> 4) * 10) + (bcd & 0x0f))
 // old line comment removed
@@ -732,7 +734,8 @@ typedef struct {
   unsigned int dirty           :  1;  //  6
   unsigned int zeroes          :  2;  //  8.. 7
   unsigned int paged_out       :  1;  //  9       <- new
-  unsigned int unused_bits     :  2;  // 11..10
+  unsigned int writing         :  1;  // 10       <- new
+  unsigned int unused_bits     :  1;  // 11
   unsigned int frame_addr      : 20;  // 31..12
 } new_page_desc;
 // old line comment removed
@@ -884,7 +887,6 @@ int waitfor;    // pid of the child that this process waits for
 // old line comment removed
 char cmdline[CMDLINE_LENGTH];
 // old line comment removed
-boolean   new;                    // is this thread new?
 void      *top_of_thread_kstack;  // extra kernel stack for this thread
 // old line comment removed
 int terminal;
@@ -894,6 +896,7 @@ int files[MAX_PFD];
 char cwd[256];
 // old line comment removed
   sighandler_t sighandlers[32];
+  memaddress   sigreturn_addr;     // code which is executed after a handler
   unsigned long sig_pending;
   unsigned long sig_blocked;
 // old line comment removed
@@ -941,7 +944,17 @@ struct diskfree_query {
   char fstype[10];    // filesystem name, e.g. "minix"
 };
 // old line comment removed
+struct signal_frame {
+  memaddress ret_addr;    // return address of the handler: signal_return
+  uint       signo;       // argument of the handler
+  context_t  context;     // registers of the interrupted process
+};
+// old line comment removed
 extern void initialize_module ();
+// old line comment removed
+uint irq_save ();                 // disable interrupts, return old EFLAGS
+void irq_restore (uint eflags);   // restore EFLAGS (including interrupt flag)
+void wait_for_interrupt ();       // sleep until next interrupt; returns with IF=0
 // old line comment removed
 void fill_gdt_entry (int num, ulong base, ulong limit, byte access, byte gran);
 extern void gdt_flush ();
@@ -1098,6 +1111,8 @@ void syscall_kill (context_t *r);
 // old line comment removed
 void syscall_signal (context_t *r);
 // old line comment removed
+void syscall_sigreturn (context_t *r);
+// old line comment removed
 void syscall_setuid  (context_t *r);
 void syscall_setgid  (context_t *r);
 void syscall_seteuid (context_t *r);
@@ -1118,8 +1133,6 @@ void set_errno (int err);
 // old line comment removed
 int u_fork (context_t *r);
 // old line comment removed
-extern memaddress get_eip ();
-// old line comment removed
 void wake_waiting_parent_process (int pid);
 // old line comment removed
 int u_execv (char *filename, char *const argv[], memaddress *newstack);
@@ -1131,6 +1144,11 @@ void syscall_pthread_exit (context_t *r);
 // old line comment removed
 void scheduler (context_t *r, int source);
 // old line comment removed
+extern void context_switch (memaddress *old_esp, memaddress new_esp, memaddress new_cr3);
+extern void start_new_task ();
+// old line comment removed
+memaddress prepare_kernel_stack (memaddress top, context_t *context);
+// old line comment removed
 void page_fault_handler (context_t *regs);
 // old line comment removed
 int write_swap_page (int as, int pageno, int frameno);
@@ -1138,6 +1156,8 @@ int read_swap_page  (int as, int pageno, int frameno);
 // old line comment removed
 int page_out (int as, int pageno);
 int page_in  (int as, int pageno);
+// old line comment removed
+new_page_desc *get_page_desc (int as, int pageno);
 // old line comment removed
 int hash (int val, int maxval);
 // old line comment removed
@@ -1164,6 +1184,9 @@ void vt_set_xy (char x, char y);
 void read_write_screen (char *buf, boolean read_flag);
 void read_screen (char *buf);
 void write_screen (char *buf);
+// old line comment removed
+void vt_scroll_mem (word *address, word *screen);
+void vt_save_screen ();
 // old line comment removed
 void kputch (byte c);
 void kputs (char *text);
@@ -1296,6 +1319,8 @@ int mx_symlink (int device, char *path1, char *path2);
 // old line comment removed
 int mx_ftruncate (int mfd, int length);
 // old line comment removed
+void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode);
+// old line comment removed
 int mx_mkdir (int device, const char *path, int mode);
 // old line comment removed
 int mx_rmdir (int device, const char *fullpath, const char *path);
@@ -1351,13 +1376,18 @@ void writeblock_hd (int hd, int blockno, char *buffer);
 // old line comment removed
 void ide_handler (context_t *r);
 // old line comment removed
+void ide_delay ();
 int idewait (int checkerr);
+int idewait_data ();
 // old line comment removed
 void fdc_out (byte data);
 int fdc_getresults ();
 // old line comment removed
 void outb_delay (word __port, byte __value);
 byte inb_delay (word __port);
+// old line comment removed
+void udelay (int us);
+void sleep_ticks (uint ticks);
 // old line comment removed
 int fdc_command (int cmd, int drive, int track, int sector);
 // old line comment removed
@@ -1525,12 +1555,16 @@ TCB *t_old, *t_new;
 // old line comment removed
 int scheduler_is_active = false;
 // old line comment removed
+volatile boolean scheduler_waits = false;
+// old line comment removed
 struct paging_entry paging[MAX_SWAP_FRAMES] = { { 0 } };
 // old line comment removed
 int swap_fd;
+lock swap_lock;
 // old line comment removed
 struct { boolean used; int count; } counter_table[PG_MAX_COUNTERS] = { { 0 } };
 lock paging_lock;
+int page_out_failures = 0;      // unsuccessful attempts since the last success
 // old line comment removed
 lock swapper_lock;
 // old line comment removed
@@ -1617,7 +1651,7 @@ int system_kbd_pos;
 int system_kbd_lastread;
 int system_kbd_count;
 // old line comment removed
-boolean LANG_GERMAN = 1;   // default: german keyboard
+boolean LANG_GERMAN = 1;   // default: German keyboard
 // old line comment removed
 blocked_queue keyboard_queue;   // processes which wait for a keystroke
 // old line comment removed
@@ -1629,7 +1663,7 @@ byte csr_x = 0; byte csr_y = 0;   // Cursor position
 // old line comment removed
 short int KERNEL_VT = 0;
 // old line comment removed
-unsigned int system_ticks = 0; // updated 100 times a second
+volatile unsigned int system_ticks = 0; // updated 100 times a second
 unsigned int system_time;      // unix time (in seconds)
 // old line comment removed
 unsigned long system_start_time = 0;
@@ -1654,6 +1688,8 @@ mount_table_entry mount_table[16] = {
 short current_mounts = 4;   // how many FSs are mounted?
 // old line comment removed
 char *fs_names[] = { "ERROR", "minix", "fat", "dev" };
+// old line comment removed
+lock mx_lock;    // protects read-modify-write sequences for metadata blocks
 // old line comment removed
 struct int_minix2_inode mx_inodes[MAX_INT_INODES] = {{ 0 }};
 // old line comment removed
@@ -1691,7 +1727,8 @@ blocked_queue harddisk_queue;   // processes which wait for the hard disk
 // old line comment removed
 char hd_buf[HD_SECSIZE];
 lock hd_lock;
-char hd_direction;
+volatile signed char hd_direction = HD_OP_NONE;
+volatile boolean     hd_error     = false;      // did the last operation fail?
 // old line comment removed
 ulonglong hd_size[2] = {-1, -1};
 // old line comment removed
@@ -1724,12 +1761,26 @@ short int fdc_is_busy = false;
 // old line comment removed
 int     fdc_ticks                  = 0;
 int     fdc_ticks_till_motor_stops = 0;
-boolean fdc_timeout                = false;
-boolean fdc_waits_interrupt        = false;
+volatile boolean fdc_timeout         = false;
+volatile boolean fdc_waits_interrupt = false;
 // old line comment removed
 lock fdc_lock;
 // old line comment removed
 extern memaddress stack_first_address, stack_last_address;
+// old line comment removed
+uint irq_save () {
+  uint eflags;
+  asm volatile ("pushfl; popl %0; cli" : "=r"(eflags) : : "memory");
+  return eflags;
+}
+
+void irq_restore (uint eflags) {
+  asm volatile ("pushl %0; popfl" : : "r"(eflags) : "memory", "cc");
+}
+
+void wait_for_interrupt () {
+  asm volatile ("sti; hlt; cli" : : : "memory");
+}
 // old line comment removed
 memaddress page_desc_2_frame_address (page_desc pd) {
   // pointer magic/cast: a page descriptor is not really an unsigned
@@ -1845,7 +1896,7 @@ if (found) {
   // memset ((void*)PHYSICAL(frameid << 12), 0, PAGE_SIZE); // REMOVE_DEBUGGING_CODE
   set_frame (frameid*4096);
   free_frames--;
-//  inside_req_frame--;                                       // REMOVE_DEBUGGING_CODE
+  // inside_req_frame--;                                    // REMOVE_DEBUGGING_CODE
   // printf ("NEW FRAME: 0x%0x\n", frameid);                // REMOVE_DEBUGGING_CODE
   return frameid;
 } else {
@@ -1864,16 +1915,16 @@ int           pick_pageno, themin;
 // printf ("\nDEBUG:  starting search for page to evict\n");          // REMOVE_DEBUGGING_CODE
 while (!mutex_try_lock (paging_lock)) ;    // active waiting for lock
 for (int as = 1;  as < MAX_ADDR_SPACES;  as++) {
-  if (address_spaces[as].status == AS_USED) {
+  if (address_spaces[as].status == AS_USED && address_spaces[as].pd != NULL) {
     page_directory *pd = address_spaces[as].pd;
-    for (int i = 0;  i < 768;  i++) {      // < 768: only work on process memory
+    for (int i = 0;  i < 704;  i++) {      // < 704: only work on user mode memory
       if (pd->ptds[i].present) {           // directory entry in use
         page_table *pt = (page_table*) (PHYSICAL ((pd->ptds[i].frame_addr) << 12));
         for (int j = 0;  j < 1024;  j++) {
           if (pt->pds[j].present) {        // table entry in use
             int pageno = i*1024 + j;
             int index = hash ((as << 20) | pageno, PG_MAX_COUNTERS);
-            if (pick_as==-1 && counter_table[index].used) {
+            if (pick_as == -1) {
               // initialize minimum, pick
               pick_as     = as;
               pick_pageno = pageno;
@@ -1898,18 +1949,27 @@ mutex_unlock (paging_lock);
 
 if (pick_as != -1) {
   debug_printf ("DEBUG: BEFORE calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
-  mutex_lock (paging_lock);
-  page_out (pick_as, pick_pageno);
-  mutex_unlock (paging_lock);
+  // do not hold paging_lock_ here: page_out_ () sleeps, and the loop above does not
+  if (page_out (pick_as, pick_pageno) == 0) {
+    page_out_failures = 0;
+  } else {
+    page_out_failures++;
+    // page is in use: pick another one next time
+    int index = hash ((pick_as << 20) | pick_pageno, PG_MAX_COUNTERS);
+    counter_table[index].used = true;
+    counter_table[index].count++;
+  }
   // debug_printf ("DEBUG: AFTER  calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
 } else {
+  page_out_failures++;
   printf ("\nERROR: cannot pick a page to evict!\n");
 //  inside_req_frame--;   // for debugging, REMOVE ME!!!              // REMOVE_DEBUGGING_CODE   
 }
 // old line comment removed
                                           // will be explained later
-  goto start_find_frame;
-  // return -1;    // never fail
+  if (page_out_failures < 100)  goto start_find_frame;
+  page_out_failures = 0;
+  return -1;       // memory and swap file are full
 }
 // old line comment removed
 };
@@ -2077,6 +2137,20 @@ void irq_handler (context_t *r) {
   int number = r->int_no - 32;                      // interrupt number
   void (*handler)(context_t *r);                    // type of handler functions
 
+  
+// old line comment removed
+if (number == 7) {
+  outportb (IO_PIC_MASTER_CMD, 0x0b);               // OCW3: read the ISR
+  if (!(inportb (IO_PIC_MASTER_CMD) & 0x80)) return;
+}
+if (number == 15) {
+  outportb (IO_PIC_SLAVE_CMD, 0x0b);
+  if (!(inportb (IO_PIC_SLAVE_CMD) & 0x80)) {
+    outportb (IO_PIC_MASTER_CMD, END_OF_INTERRUPT); // the master did see IRQ 2
+    return;
+  }
+}
+// old line comment removed
   if (number >= 8) { 
     outportb (IO_PIC_SLAVE_CMD, END_OF_INTERRUPT);  // notify slave  PIC
   }
@@ -2119,8 +2193,6 @@ printf ("User mode stack: 0x%08x-0x%08x\n", TOP_OF_USER_MODE_STACK
     if ( fault_address < 0xc0000000 ) {              // user mode 
       
 // old line comment removed
-thread_table[current_task].state = TSTATE_ZOMBIE;
-remove_from_ready_queue (current_task);
 r->ebx = -1;  // exit_ code for this process
 syscall_exit (r);
 // old line comment removed
@@ -2154,6 +2226,7 @@ int create_new_address_space (int initial_ram, int initial_stack) {
   addr_space_id id;
   if ( (id = get_free_address_space ()) == -1 )  return -1;    // fail
   address_spaces[id].status    = AS_USED;
+  address_spaces[id].pd        = NULL;      // will be set below
   address_spaces[id].memstart  = BINARY_LOAD_ADDRESS;
   address_spaces[id].memend    = BINARY_LOAD_ADDRESS + initial_ram;
   address_spaces[id].stacksize = initial_stack;
@@ -2252,6 +2325,8 @@ for ( int i = address_spaces[id].memstart / PAGE_SIZE;
       i++ ) {
   release_page (i);
 };
+for (int i = 0;  i < MAX_SWAP_FRAMES;  i++)     // forget its pages in the swap file,
+  if (paging[i].as == id) paging[i].used = false;      // see chapter on paging
 // old line comment removed
                                           // all pages used by the process
   
@@ -2305,7 +2380,7 @@ inline void activate_address_space (addr_space_id id) {
   // NOTE: Do not call this from the scheduler_ - where needed, replicate the code
   memaddress virt = (memaddress)address_spaces[id].pd;  // get PD address
   memaddress phys = mmu (0, virt);              // and find its physical address
-  asm volatile ("mov %0, %%cr3" : : "r"(phys)); // write CR3 register
+  asm volatile ("mov %0, %%cr3" : : "r"(phys) : "memory"); // write CR3 register
   current_as = id;                              // set current address space
   current_pd = address_spaces[id].pd;           // set current page directory
 };
@@ -2362,6 +2437,7 @@ void *u_sbrk (int incr) {
     int frame = request_new_frame ();
     if (frame == -1) { return (void*)(-1); } // error!
     as_map_page_to_frame (current_as, aspace->memend/PAGE_SIZE, frame);
+    memset ((void*)aspace->memend, 0, PAGE_SIZE);   // don't leak old data
     aspace->memend += PAGE_SIZE;
   }
   return (void*) oldbrk;  
@@ -2543,6 +2619,7 @@ activate_address_space (as);                    // activate the new address spac
 // old line comment removed
   
 // old line comment removed
+memset ((void*)BINARY_LOAD_ADDRESS, 0, 64*1024);    // frames may contain old data
 int fd = u_open (progname, O_RDONLY, 0);            // open_ the file
 u_read (fd, (char*)BINARY_LOAD_ADDRESS, PROGSIZE);  // load to virtual address 0
 u_close (fd);                                       // close_ the file
@@ -2572,6 +2649,7 @@ thread_table[tid].ruid = 0;  thread_table[tid].rgid = 0;
 current_task = tid;                         // make this the current task  
 add_to_ready_queue (tid);                   // add process to ready queue
 // old line comment removed
+vt_save_screen ();
 scheduler_is_active = true;   _set_statusline ("SCH:ON ", 16);
 // old line comment removed
 cpu_usermode (BINARY_LOAD_ADDRESS, 
@@ -2585,6 +2663,7 @@ static void write_tss (int num, word ss0, void *esp0) {
    memset (&tss_entry, 0, sizeof (tss_entry));         // fill TSS with zeros
    tss_entry.ss0  = ss0;                               // kernel stack segment
    tss_entry.esp0 = (memaddress)esp0;                  // kernel stack pointer
+   tss_entry.u3   = (ulonglong)sizeof (tss_entry) << 48;   // no I/O permission map
 } 
 // old line comment removed
 void install_syscall_handler (int syscallno, void *syscall_handler) {
@@ -2606,6 +2685,16 @@ void syscall_handler (context_t *r) {
   else 
     printf ("Unknown syscall no. eax=0x%x; ebx=0x%x. eip=0x%x, esp=0x%x. "
             "Continuing.\n", r->eax, r->ebx, r->eip, r->esp);
+
+  if (r->eip < 0xc0000000 && (thread_table[current_task].sig_pending & (1<<SIGKILL))) {
+    // process was killed while it executed this system call, see signals chapter
+    
+// old line comment removed
+thread_table[current_task].sig_pending &= ~(1<<SIGKILL);
+r->ebx = -1;  // exit_ code for this process
+syscall_exit (r);
+// old line comment removed
+  }
 }
 // old line comment removed
 void syscall_sbrk (context_t *r) {
@@ -2701,7 +2790,7 @@ void syscall_waitpid (context_t *r) {
 // old line comment removed
   syscall_resign (r);                               // here we resign_
 // old line comment removed
-  *status = thread_table[chpid].exitcode;
+  if (status != NULL) *status = thread_table[chpid].exitcode;
   thread_table[chpid].used = false;  // finally remove child process
   eax_return (chpid);                // set the return value
 }
@@ -2782,13 +2871,21 @@ void syscall_pthread_create (context_t *r) {
 void syscall_idle (context_t *r) {
   
 // old line comment removed
-asm ("sti");    // set interrupt flag
+asm volatile (".intel_syntax noprefix; \
+  mov eax, 66;; \
+  int 0x80;; \
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
-  asm ("hlt");
+                              // someone else may be ready
+  wait_for_interrupt ();
   
 // old line comment removed
-asm ("cli");    // clear interrupt flag
+asm volatile (".intel_syntax noprefix; \
+  mov eax, 66;; \
+  int 0x80;; \
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
+                              // the interrupt may have woken up a process
 }
 // old line comment removed
 void syscall_page_out (context_t *r) {
@@ -2819,16 +2916,16 @@ int           pick_pageno, themin;
 // printf ("\nDEBUG:  starting search for page to evict\n");          // REMOVE_DEBUGGING_CODE
 while (!mutex_try_lock (paging_lock)) ;    // active waiting for lock
 for (int as = 1;  as < MAX_ADDR_SPACES;  as++) {
-  if (address_spaces[as].status == AS_USED) {
+  if (address_spaces[as].status == AS_USED && address_spaces[as].pd != NULL) {
     page_directory *pd = address_spaces[as].pd;
-    for (int i = 0;  i < 768;  i++) {      // < 768: only work on process memory
+    for (int i = 0;  i < 704;  i++) {      // < 704: only work on user mode memory
       if (pd->ptds[i].present) {           // directory entry in use
         page_table *pt = (page_table*) (PHYSICAL ((pd->ptds[i].frame_addr) << 12));
         for (int j = 0;  j < 1024;  j++) {
           if (pt->pds[j].present) {        // table entry in use
             int pageno = i*1024 + j;
             int index = hash ((as << 20) | pageno, PG_MAX_COUNTERS);
-            if (pick_as==-1 && counter_table[index].used) {
+            if (pick_as == -1) {
               // initialize minimum, pick
               pick_as     = as;
               pick_pageno = pageno;
@@ -2853,11 +2950,19 @@ mutex_unlock (paging_lock);
 
 if (pick_as != -1) {
   debug_printf ("DEBUG: BEFORE calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
-  mutex_lock (paging_lock);
-  page_out (pick_as, pick_pageno);
-  mutex_unlock (paging_lock);
+  // do not hold paging_lock_ here: page_out_ () sleeps, and the loop above does not
+  if (page_out (pick_as, pick_pageno) == 0) {
+    page_out_failures = 0;
+  } else {
+    page_out_failures++;
+    // page is in use: pick another one next time
+    int index = hash ((pick_as << 20) | pick_pageno, PG_MAX_COUNTERS);
+    counter_table[index].used = true;
+    counter_table[index].count++;
+  }
   // debug_printf ("DEBUG: AFTER  calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
 } else {
+  page_out_failures++;
   printf ("\nERROR: cannot pick a page to evict!\n");
 //  inside_req_frame--;   // for debugging, REMOVE ME!!!              // REMOVE_DEBUGGING_CODE   
 }
@@ -2943,10 +3048,10 @@ void syscall_readchar (context_t *r) {
 // old line comment removed
       
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
     }
   };
@@ -3077,10 +3182,10 @@ void syscall_kill (context_t *r) {
   // run scheduler_ if this was a raise operation
   if (current_task == target_pid) {  
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
                                                  }
 };
@@ -3088,11 +3193,25 @@ asm (".intel_syntax noprefix; \
 void syscall_signal (context_t *r) {
   // ebx: signal_ number
   // ecx: address of signal_ handler
+  // edx: address of the code that makes the sigreturn_ system call
   int signo         = r->ebx;
   sighandler_t func = (sighandler_t)r->ecx;
   func = u_signal (signo, func);
+  thread_table[current_task].sigreturn_addr = r->edx;
   eax_return (func);
 };
+// old line comment removed
+void syscall_sigreturn (context_t *r) {
+  struct signal_frame *frame = (struct signal_frame *)(r->useresp - 4);
+  if ((memaddress)frame > TOP_OF_USER_MODE_STACK - sizeof (struct signal_frame))
+    return;                                          // illegal stack address
+  context_t c = frame->context;
+  if (c.eip >= TOP_OF_USER_MODE_STACK)  return;      // illegal return address
+  r->eax = c.eax;  r->ebx = c.ebx;  r->ecx = c.ecx;  r->edx = c.edx;
+  r->esi = c.esi;  r->edi = c.edi;  r->ebp = c.ebp;
+  r->eip = c.eip;  r->useresp = c.useresp;
+  r->eflags = (r->eflags & ~0xcd5) | (c.eflags & 0xcd5);
+}
 // old line comment removed
 void syscall_setuid (context_t *r) {
   // ebx: uid
@@ -3169,10 +3288,28 @@ int u_fork (context_t *r) {
 // do nothing
 // old line comment removed
   thread_id old_tid = current_task;
-  thread_id ppid    = old_tid;
   
 // old line comment removed
 addr_space_id old_as = current_as;
+// old line comment removed
+boolean all_present;
+do {
+  all_present = true;
+  for (int i = 0;  i < 704;  i++) {
+    if (get_page_desc (old_as, i*1024) == NULL)  continue;    // no page table
+    for (int j = 0;  j < 1024;  j++) {
+      if (get_page_desc (old_as, i*1024 + j)->paged_out) {
+        if (page_in (old_as, i*1024 + j) == -1)  return -1;
+        all_present = false;
+      }
+    }
+  }
+} while (!all_present);
+
+if (free_frames < ( address_spaces[old_as].memend - address_spaces[old_as].memstart
+                  + address_spaces[old_as].stacksize ) / PAGE_SIZE + 32)
+  return -1;                    // error: not enough memory for another process
+// old line comment removed
 // clone kernel part of PD; reserve user part of memory
 addr_space_id new_as = create_new_address_space (
   address_spaces[old_as].memend - address_spaces[old_as].memstart,
@@ -3194,13 +3331,9 @@ t_new->addr_space = new_as;
 t_new->pid        = t_new->tid;        // new process; pid = tid
 t_new->ppid       = old_tid;           // set parent process ID
 
-// copy current registers to new thread, except EBX (= return value)
+// copy current registers to new thread, except EAX (= return value)
 t_new->regs       = *r;
-// t_new->regs.ebx   = 0;              // in the child fork() returns 0  // REMOVE_DEBUGGING_CODE
-
-// copy current ESP, EBP
-asm volatile ("mov %%esp, %0" : "=r"(t_new->esp0));  // get current ESP
-asm volatile ("mov %%ebp, %0" : "=r"(t_new->ebp));   // get current EBP
+t_new->regs.eax   = 0;                 // in the child, fork_() returns 0
 
 // old line comment removed
 if (t_new->pid != t_old->pid) {
@@ -3230,12 +3363,10 @@ int i, j; // counters
 for (i = 0;  i < KERNEL_STACK_PAGES;  i++)
   as_map_page_to_frame (new_as, 0xbffff - i, request_new_frame () );
 // old line comment removed
-// copy the physical frames
-memaddress base = TOP_OF_KERNEL_MODE_STACK - KERNEL_STACK_SIZE;
-for (i = 0;  i < KERNEL_STACK_PAGES;  i++)
-  phys_memcpy ( mmu (new_as, base + i*PAGE_SIZE),
-                mmu (old_as, base + i*PAGE_SIZE), PAGE_SIZE );
-debug_printf ("u_fork: memcpy done\n");               // REMOVE_DEBUGGING_CODE
+// access child's topmost kernel stack page via its physical address
+memaddress stack_page = PHYSICAL (mmu (new_as, TOP_OF_KERNEL_MODE_STACK - PAGE_SIZE));
+t_new->esp0 = prepare_kernel_stack (stack_page + PAGE_SIZE, &t_new->regs)
+            - stack_page + (TOP_OF_KERNEL_MODE_STACK - PAGE_SIZE);
 // old line comment removed
   
 // old line comment removed
@@ -3256,24 +3387,12 @@ debug_printf ("u_fork: memcpy done\n");               // REMOVE_DEBUGGING_CODE
 // old line comment removed
   
 // old line comment removed
-memaddress eip = get_eip ();        // get current EIP
-// new process begins to live right here!
-if (current_task == ppid) {
-  // parent tasks
-  t_new->eip  = eip;
-  add_to_ready_queue (new_tid);
-  debug_printf ("fork going to return %d\n", new_tid);    // REMOVE_DEBUGGING_CODE
-  
+add_to_ready_queue (new_tid);
+debug_printf ("fork going to return %d\n", new_tid);    // REMOVE_DEBUGGING_CODE
 // old line comment removed
 // do nothing
 // old line comment removed
-                                      // must be done in parent
-  return new_tid;                   // in parent, fork_ returns child's PID
-} else {
-  // child tasks
-  debug_printf ("fork going to return 0 \n");             // REMOVE_DEBUGGING_CODE
-  return 0;                         // in child, fork_ returns 0
-}
+return new_tid;                     // in parent, fork_ returns child's PID
 // old line comment removed
 }
 // old line comment removed
@@ -3319,22 +3438,27 @@ if (sz != sizeof (elf_header) || strncmp (elf_header.e_ident, "\x7f" "ELF", 4) !
 uint *stack = (uint*) (TOP_OF_USER_MODE_STACK - 512);
 // find number of arguments
 word argc = 0;
-while ( (memaddress)(argv+argc) < TOP_OF_USER_MODE_STACK && argv[argc] != 0 )
+while ( argv != NULL && (memaddress)(argv+argc) < TOP_OF_USER_MODE_STACK
+                     && argc < 64 && argv[argc] != 0 )
   argc++;
 // old line comment removed
 // copy arguments into the reserved 512 bytes
+char argbuf[512] = { 0 };
 memaddress target = (memaddress)stack;
 memaddress args_start = target;
+memaddress to_buf = (memaddress)argbuf - args_start;
 target += argc*4;
 for (int i = 0;  i < argc;  i++) {
   int size = strlen (argv[i])+1;           // string length plus terminator
-  memcpy ((void*)target, argv[i], size);   // copy i-th argument
-  *(stack + i) = target;                   // store its address
+  if (target + size > args_start + 512) { argc = i; break; }     // no space left
+  memcpy ((void*)(target + to_buf), argv[i], size);   // copy i-th argument
+  *(uint*)((memaddress)(stack + i) + to_buf) = target;   // store its address
                                                                         // REMOVE_DEBUGGING_CODE
   // printf ("DEBUG: argv[%d] = %s (at 0x%08x) --> %s (at 0x%08x)\n",   // REMOVE_DEBUGGING_CODE
   //         i, argv[i], argv[i], (char*)target, target);               // REMOVE_DEBUGGING_CODE
   target += size;
 }
+memcpy (stack, argbuf, 512);
                                                      // REMOVE_DEBUGGING_CODE
 // unsigned int args_end = target;                   // REMOVE_DEBUGGING_CODE
 // printf ("DEBUG: args_start = %x\n", args_start);  // REMOVE_DEBUGGING_CODE
@@ -3360,7 +3484,9 @@ for (int i = 0;  i < elf_header.e_phnum;  i++) {
   if (program_header.p_type == ELF_PT_LOAD) {
     
 // old line comment removed
-int needed_memsize = program_header.p_memsz;
+int needed_memsize = program_header.p_vaddr + program_header.p_memsz
+                   - address_spaces[current_as].memstart;
+MAKE_MULTIPLE_OF_PAGESIZE (needed_memsize);
 int current_memsize = address_spaces[current_as].memend 
                     - address_spaces[current_as].memstart;
 if (needed_memsize > current_memsize) {
@@ -3401,7 +3527,6 @@ memset (&t_new->regs, 0, sizeof (context_t));
 t_new->state      = TSTATE_FORK;
 t_new->tid        = new_tid;
 t_new->addr_space = current_as;
-t_new->new        = true;         // mark new thread as new
 t_new->pid        = old_tid;      // thread; pid != tid
 t_new->ppid       = t_old->ppid;  // new thread has same parent as caller
 // old line comment removed
@@ -3428,13 +3553,15 @@ as_map_page_to_frame (current_as, kstack_start >> 12, kstack_frame); // map it
 uint *STACK = (uint*) (kstack_start+PAGE_SIZE);     // top of new stack
 t_new->top_of_thread_kstack = STACK;
 
-*(--STACK) = 0x20 | 0x03;               // push ss (selector 0x20 | RPL3: 0x03)
-*(--STACK) = (uint)ustack + PAGE_SIZE;  // push esp (for user mode)
-*(--STACK) = t_old->regs.eflags;        // push eflags
-*(--STACK) = 0x18 | 0x03;               // push cs (selector 0x18 | RPL3: 0x03)
-*(--STACK) = start_address;             // push eip (for user mode)
+context_t *c = &t_new->regs;            // all other registers are 0
+c->ds = c->es = c->fs = c->gs = 0x20 | 0x03;   // selector 0x20 | RPL3: 0x03
+c->ss      = 0x20 | 0x03;
+c->useresp = (uint)ustack + PAGE_SIZE - 16;    // room for "return address" and argument
+c->eflags  = 0x202;                     // interrupts enabled
+c->cs      = 0x18 | 0x03;               // selector 0x18 | RPL3: 0x03
+c->eip     = start_address;
 
-t_new->esp0 = (memaddress)STACK;
+t_new->esp0 = prepare_kernel_stack ((memaddress)STACK, c);
 add_to_ready_queue (new_tid);
 // old line comment removed
   
@@ -3466,10 +3593,10 @@ void syscall_pthread_exit (context_t *r) {
 // old line comment removed
   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
 }
 // old line comment removed
@@ -3481,6 +3608,8 @@ void scheduler (context_t *r, int source) {
 // do nothing
 // old line comment removed
   
+// old line comment removed
+if (scheduler_waits) return;         // called while waiting, see below
 // old line comment removed
 for (thread_id pid = 0;  pid < MAX_THREADS;  pid++) {
   if (thread_table[pid].state == TSTATE_ZOMBIE) {
@@ -3514,7 +3643,7 @@ for (thread_id pid = 0;  pid < MAX_THREADS;  pid++) {
   }
 }
 // old line comment removed
-                                       // deal with zombies if we have any
+                                     // deal with zombies if we have any
 if (!scheduler_is_active) {          // check if we want to run the scheduler_
   
 // old line comment removed
@@ -3527,51 +3656,44 @@ t_old = &thread_table[current_task];
 debug_printf ("SCHED: enter find next\n");
 // old line comment removed
 thread_id tid;
-search:  // goto label
-if (source == SCHED_SRC_RESIGN && t_old->state != TSTATE_READY) {
-  // printf ("DEBUG: resigner not active; state=%d, "      // REMOVE_DEBUGGING_CODE
-  //         "old->next.state = %d\n", t_old->state,       // REMOVE_DEBUGGING_CODE
-  //         thread_table[t_old->next].state);             // REMOVE_DEBUGGING_CODE
-  // we cannot use the ->next pointer
-  debug_printf ("scheduler called from "                   // REMOVE_DEBUGGING_CODE
-    "syscall_waitpid(). tid(old) = %d, ", tid);            // REMOVE_DEBUGGING_CODE
-  tid = thread_table[0].next;   
-  debug_printf ("tid(new) = %d\n", tid);                   // REMOVE_DEBUGGING_CODE
-} else {
-  tid = t_old->next;
-}
-if (tid == 1) tid = thread_table[1].next;    // ignore idle_ process
+for (;;) {
+  boolean restarted = false;
+  tid = (t_old->state == TSTATE_READY) ? t_old->next : 0;
+  for (;;) {
+    if (tid == 0) {                  // end of queue reached (or start over)
+      if (restarted) break;          // nothing found
+      restarted = true;
+      tid = thread_table[0].next;
+      if (tid == 0) break;           // ready queue is empty
+    }
+    if (tid != 1 && thread_table[tid].state == TSTATE_READY)  break;   // found one
+    tid = thread_table[tid].next;
+  }
+  if (tid == 0 && thread_table[1].state == TSTATE_READY)
+    tid = 1;                         // nothing to do: run idle_ task
+  if (tid != 0) break;
+  
 // old line comment removed
-if (tid == 0)                    // end of queue reached
-  tid = thread_table[1].next;
-if (tid == 0)                    // still 0? run idle_ task
-  tid = 1; // idle_
-t_new = &thread_table[tid];
-if (tid > 1 && (t_new->addr_space == 0 || t_new->state != TSTATE_READY)) {
-  goto search; // continue searching
+scheduler_waits = true;
+wait_for_interrupt ();
+scheduler_waits = false;
+// old line comment removed
 }
-// found it
+t_new = &thread_table[tid];
 // old line comment removed
 debug_printf ("SCHED: leave find next\n");
 if (t_new != t_old) { 
   
 // old line comment removed
-t_old->regs = *r;                    // store old:   registers
-COPY_ESP_TO_VAR (t_old->esp0);       //              esp (kernel)
-COPY_EBP_TO_VAR (t_old->ebp);        //              ebp
+t_old->regs = *r;                    // remember registers
 current_task = t_new->tid;
+memaddress new_cr3 = 0;              // 0: keep address space (switching threads)
 if (current_as != t_new->addr_space) {
   // we need to change the address space (switching process, not thread)
   current_as   = t_new->addr_space;
   current_pd   = address_spaces[t_new->addr_space].pd;
-  WRITE_CR3 ( mmu (0, (memaddress)current_pd) );   // activate address space
+  new_cr3      = mmu (0, (memaddress)current_pd);
 }
-// else {                                                                  // REMOVE_DEBUGGING_CODE
-// debug_printf ("thread switch, tid %d -> %d, esp: 0x%08x -> 0x%08x\n",   // REMOVE_DEBUGGING_CODE
-// t_old->tid, current_task, t_old->esp0, t_new->esp0);                    // REMOVE_DEBUGGING_CODE
-// }                                                                       // REMOVE_DEBUGGING_CODE
-COPY_VAR_TO_ESP (t_new->esp0);       // restore new: esp
-COPY_VAR_TO_EBP (t_new->ebp);        //              ebp       chunk continues ->
 // old line comment removed
 // set TSS entry esp0 to top of current kernel stack and flush TSS
 if (t_new->pid != t_new->tid) {
@@ -3589,28 +3711,23 @@ if (t_new->tid != 1) {  // ignore switch to idle_
   _set_statusline (msg, 20);
 }
 
-// old line comment removed
-if (t_new->new && t_new->tid != t_new->pid) { 
-  // new thread
-  debug_printf ("DEBUG: new thread (not process), new ESP: 0x%08x\n", t_new->esp0);  // REMOVE_DEBUGGING_CODE
-  t_new->new = false;
-  
-// old line comment removed
-// do nothing
-// old line comment removed
-  asm ("iret");     // return from interrupt handler, do not update r
-}
-// old line comment removed
-                                               // check special case
-*r = t_new->regs;               // restore new: registers
+context_switch (&t_old->esp0, t_new->esp0, new_cr3);
+// now we're using the new process' kernel stack (and its r and local variables)
 // old line comment removed
                                 
 }
 // old line comment removed
-for (int signo = 0;  signo < 32;  signo++) {
+for (int signo = 31;  signo >= 0;  signo--) {
   if ((t_new->sig_pending & (1<<signo)) != 0    // signal_ is pending
-      && t_new->regs.eip < 0xc0000000) {        // and thread is in user mode
-    if (t_new->sighandlers[signo] == SIG_DFL) {
+      && r->eip < 0xc0000000) {                 // and thread is in user mode
+    if (signo == SIGKILL) {
+      
+// old line comment removed
+thread_table[current_task].sig_pending &= ~(1<<SIGKILL);
+r->ebx = -1;  // exit_ code for this process
+syscall_exit (r);
+// old line comment removed
+    } else if (t_new->sighandlers[signo] == SIG_DFL) {
       ;    // nop                               // default action, cannot happen
     } else if (t_new->sighandlers[signo] == SIG_IGN) {
       ;    // nop                               // ignored, should not happen
@@ -3618,19 +3735,16 @@ for (int signo = 0;  signo < 32;  signo++) {
       // handler exists
       
 // old line comment removed
-// Note: t_new->regs has already been copied to r
-memaddress oldeip = r->eip;
-r->eip = (memaddress)t_new->sighandlers[signo];
-// push signal_ number and oldeip on user mode stack
-// int xx = PEEK_UINT (r->useresp);                      // REMOVE_DEBUGGING_CODE
-// printf ("\nDEBUG: OLD STACK CONTENT: 0x%x\n", xx);    // REMOVE_DEBUGGING_CODE
-POKE_UINT (r->useresp, signo);   // overwrites old RET address
-r->useresp -= 4;
-POKE_UINT (r->useresp, oldeip);  // writes new RET address
+struct signal_frame *frame = (struct signal_frame *)
+  ((r->useresp - sizeof (struct signal_frame)) & ~3);
+frame->context  = *r;
+frame->signo    = signo;
+frame->ret_addr = t_new->sigreturn_addr;
+r->useresp = (memaddress)frame;
+r->eip     = (memaddress)t_new->sighandlers[signo];
 // old line comment removed
     }
     t_new->sig_pending &= ~(1<<signo);          // remove bit
-    break;                                      // only one handler at a time
   }
 }
 // old line comment removed
@@ -3684,6 +3798,17 @@ while (address_spaces[id].extra_kstacks > 0) {
   return;
 }
 // old line comment removed
+memaddress prepare_kernel_stack (memaddress top, context_t *context) {
+  // top: end of the new kernel stack. returns the initial ESP value
+  context_t *c = (context_t*)top - 1;
+  *c = *context;
+  uint *stack = (uint*)c;
+  *(--stack) = (uint)start_new_task;    // return address for context_switch
+  for (int i = 0;  i < 4;  i++)
+    *(--stack) = 0;                     // EBP, EBX, ESI, EDI
+  return (memaddress)stack;
+}
+// old line comment removed
 void page_fault_handler (context_t *r) {
   
 // old line comment removed
@@ -3705,29 +3830,29 @@ if (page_in (current_as, pageno) == 0) {
 // old line comment removed
                                                       // see next section
 // old line comment removed
-if (faulting_address <= TOP_OF_USER_MODE_STACK && 
-    faulting_address >= 
-    TOP_OF_USER_MODE_STACK-address_spaces[current_as].stacksize - PAGE_SIZE) {
+if (faulting_address < TOP_OF_USER_MODE_STACK && 
+    faulting_address >= TOP_OF_USER_MODE_STACK - MAX_USER_STACK_SIZE) {
   
 // old line comment removed
 // printf ("DEBUG: enlarging stack, addr = 0x%x\n", faulting_address);  // REMOVE_DEBUGGING_CODE
-memaddress new_stack = TOP_OF_USER_MODE_STACK;
-new_stack -= address_spaces[current_as].stacksize;
-int pageno = new_stack / PAGE_SIZE - 1;
-int frameno;
-if ((frameno = request_new_frame ()) < 0) {
-  printf ("\nERROR: no free frame, cannot grow user mode stack\n");  // error
-  
+while (faulting_address < TOP_OF_USER_MODE_STACK - address_spaces[current_as].stacksize) {
+  memaddress new_stack = TOP_OF_USER_MODE_STACK;
+  new_stack -= address_spaces[current_as].stacksize + PAGE_SIZE;
+  int pageno = new_stack / PAGE_SIZE;
+  int frameno;
+  if ((frameno = request_new_frame ()) < 0) {
+    printf ("\nERROR: no free frame, cannot grow user mode stack\n");  // error
+    
 // old line comment removed
-thread_table[current_task].state = TSTATE_ZOMBIE;
-remove_from_ready_queue (current_task);
 r->ebx = -1;  // exit_ code for this process
 syscall_exit (r);
 // old line comment removed
-};
+  };
 
-as_map_page_to_frame (current_as, pageno, frameno);   // update page table and
-address_spaces[current_as].stacksize += PAGE_SIZE;    // TCB stack size entry
+  as_map_page_to_frame (current_as, pageno, frameno);   // update page table and
+  address_spaces[current_as].stacksize += PAGE_SIZE;    // TCB stack size entry
+  memset ((void*)new_stack, 0, PAGE_SIZE);              // don't leak old data
+}
 // old line comment removed
                                                    // user mode, stack
   return;
@@ -3756,8 +3881,6 @@ hexdump (r->eip & 0xFFFFFFF0, (r->eip & 0xFFFFFFF0)+128 );
 
 if ((memaddress)(r->eip) < 0xc0000000) { 
 // old line comment removed
-thread_table[current_task].state = TSTATE_ZOMBIE;
-remove_from_ready_queue (current_task);
 r->ebx = -1;  // exit_ code for this process
 syscall_exit (r);
 // old line comment removed
@@ -3776,6 +3899,7 @@ printf ("\n"); asm ("jmp kernel_shell");   // jump to the kernel shell
 }
 // old line comment removed
 int write_swap_page (int as, int pageno, int frameno) {
+  if (swap_fd == -1) return -1;                    // error: no swap file
   // get frame number, if it was not supplied
   if (frameno == -1) frameno = mmu_p (as, pageno);
   if (frameno == -1) return -1;                    // error: page not available
@@ -3803,7 +3927,8 @@ int write_swap_page (int as, int pageno, int frameno) {
   debug_printf ("DEBUG: [%d] write_swap_page: going to seek & write\n",  // REMOVE_DEBUGGING_CODE
           current_task);                                                 // REMOVE_DEBUGGING_CODE
   u_lseek (swap_fd, index*PAGE_SIZE, SEEK_SET);
-  u_write (swap_fd, (char*)PHYSICAL(frameno*PAGE_SIZE), PAGE_SIZE);
+  if (u_write (swap_fd, (char*)PHYSICAL(frameno*PAGE_SIZE), PAGE_SIZE) != PAGE_SIZE)
+    return -1;                                     // error: could not write_
   debug_printf ("DEBUG: [%d] write_swap_page: finished seek & write\n",  // REMOVE_DEBUGGING_CODE
           current_task);                                                 // REMOVE_DEBUGGING_CODE
   return 0;                                        // success
@@ -3827,64 +3952,62 @@ int read_swap_page (int as, int pageno, int frameno) {
   return 0;                           // success
 }
 // old line comment removed
-int page_out (int as, int pageno) {
-  uint pdindex = pageno/1024; uint ptindex = pageno%1024;
+new_page_desc *get_page_desc (int as, int pageno) {
+  if (address_spaces[as].status != AS_USED)  return NULL;
   page_directory *pd = address_spaces[as].pd;
-  if ( ! pd->ptds[pdindex].present ) {
-    return -1;                                    // fail: page table not found
-  } else {
-    page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
-    if ( pt->pds[ptindex].present ) {             // found the page
-      new_page_desc *pdesc = (new_page_desc*) &pt->pds[ptindex];
-      int frameno = pdesc->frame_addr;
-      printf ("DEBUG: paging out page 0x%x, "                 // REMOVE_DEBUGGING_CODE
-              "AS %d, frame 0x%x\n", pageno,                  // REMOVE_DEBUGGING_CODE
-              as, frameno);                                   // REMOVE_DEBUGGING_CODE
-      write_swap_page (as, pageno, frameno);      // write_ to swap file
-      printf ("DEBUG: back from write_swap_page\n");          // REMOVE_DEBUGGING_CODE
-      pdesc->present = false;                     // mark page non-present
-      pdesc->paged_out = true;                    // mark page paged-out
-      asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
-      release_frame (frameno);                    // mark phys. frame as free
-      return 0;                                   // success
-    } else {
-      return -1;                                  // fail: page not found
-    };
+  uint pdindex = pageno/1024;  uint ptindex = pageno%1024;
+  if ( ! pd->ptds[pdindex].present )  return NULL;
+  page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
+  return (new_page_desc*) &pt->pds[ptindex];
+}
+// old line comment removed
+int page_out (int as, int pageno) {
+  int result = -1;
+  mutex_lock (swap_lock);
+  new_page_desc *pdesc = get_page_desc (as, pageno);
+  if (pdesc != NULL && pdesc->present) {          // found the page
+    int frameno = pdesc->frame_addr;
+    pdesc->dirty = false;
+    pdesc->writing = true;
+    asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
+    int written = write_swap_page (as, pageno, frameno);    // write_ to swap file
+
+    // we may have slept: look at the page descriptor again
+    pdesc = get_page_desc (as, pageno);
+    if (pdesc != NULL && pdesc->present && pdesc->writing) {
+      pdesc->writing = false;
+      if (written == 0 && !pdesc->dirty) {
+        pdesc->present = false;                   // mark page non-present
+        pdesc->paged_out = true;                  // mark page paged-out
+        asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
+        release_frame (frameno);                  // mark phys. frame as free
+        result = 0;                               // success
+      }
+    }
   }
+  mutex_unlock (swap_lock);
+  return result;
 }
 // old line comment removed
 int page_in (int as, int pageno) {
-  uint pdindex = pageno/1024;
-  uint ptindex = pageno%1024;
-  page_directory *pd = address_spaces[as].pd;
-  if ( ! pd->ptds[pdindex].present ) {
-    printf ("DEBUG: page_in: page table not present\n");
-    return -1;                                    // fail: page table not found
+  new_page_desc *pdesc = get_page_desc (as, pageno);
+  if (pdesc == NULL || pdesc->present || !pdesc->paged_out)
+    return -1;                                // fail: page was not paged out
+
+  int frameno = request_new_frame ();         // reserve a phys. frame
+  if (frameno == -1) return -1;               // fail: no free memory
+
+  mutex_lock (swap_lock);
+  if (pdesc->present) {                       // another thread was faster
+    release_frame (frameno);
   } else {
-    page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
-    if ( !pt->pds[ptindex].present ) {
-      // found the page descriptor
-      new_page_desc *pdesc = (new_page_desc*) &pt->pds[ptindex];
-      if (!pdesc->paged_out) {
-        printf ("DEBUG: page_in: page 0x%0x not marked paged out!\n", pageno);
-        return -1;                                // fail: page was not paged out
-      }
-      int frameno = request_new_frame ();         // reserve a phys. frame
-      if (frameno == -1) return -1;               // fail: no free memory
-      printf ("DEBUG: paging in page 0x%x, "      // REMOVE_DEBUGGING_CODE
-              "AS %d, frame 0x%x\n",              // REMOVE_DEBUGGING_CODE
-              pageno, as, frameno);               // REMOVE_DEBUGGING_CODE
-      read_swap_page (as, pageno, frameno);       // read_ from swap file
-      pdesc->present = true;                      // mark page present
-      pdesc->paged_out = false;                   // mark page not paged-out
-      pdesc->frame_addr = frameno;                // write_ new phys. frame number
-      // asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );   // not needed
-      return 0;                                   // success
-    } else {
-      printf ("DEBUG: page_in: page not found\n");
-      return -1;                                  // fail: page not found
-    };
+    read_swap_page (as, pageno, frameno);     // read_ from swap file
+    pdesc->frame_addr = frameno;              // write_ new phys. frame number
+    pdesc->paged_out = false;                 // mark page not paged-out
+    pdesc->present = true;                    // mark page present
   }
+  mutex_unlock (swap_lock);
+  return 0;                                   // success
 }
 // old line comment removed
 void keyboard_handler (context_t *r) {
@@ -4144,30 +4267,34 @@ void read_write_screen (char *buf, boolean read_flag) {
 void read_screen (char *buf)  { read_write_screen (buf, true);  }
 void write_screen (char *buf) { read_write_screen (buf, false); }
 // old line comment removed
-void vt_scroll_mem (word *address) {
+void vt_scroll_mem (word *address, word *screen) {
   word blank = ' ' | VT_NORMAL_BACKGROUND;  // space + format
-  memcpy  (address, address + VT_WIDTH, (VT_HEIGHT-1) * VT_WIDTH * 2);
-  memsetw (address + (VT_HEIGHT-1) * VT_WIDTH, blank, VT_WIDTH);
+  for (int i = 0;  i < VT_HEIGHT * VT_WIDTH;  i++) {
+    word new = (i < (VT_HEIGHT-1) * VT_WIDTH) ? address[i + VT_WIDTH] : blank;
+    if (new != address[i]) {
+      address[i] = new;
+      if (screen != NULL) screen[i] = new;
+    }
+  }
+}
+
+void vt_save_screen () {
+  memcpy (vt[cur_vt].mem, (void*)VIDEORAM, VT_SIZE);
+  vt[cur_vt].x = csr_x;  vt[cur_vt].y = csr_y;
 }
 // old line comment removed
 void vt_scroll () {
-  term_buffer *term;
-  short int target_vt;
   if (scheduler_is_active) {
-    target_vt = thread_table[current_task].terminal;
-    term = &vt[target_vt];
-  } else {
-    target_vt = KERNEL_VT;   // kernel: default write_ to 0
-  }
-
-  if (cur_vt == target_vt && csr_y >= VT_HEIGHT) {
-    vt_scroll_mem ((word*)VIDEORAM);
+    short int target_vt = thread_table[current_task].terminal;
+    term_buffer *term = &vt[target_vt];
+    if (term->y >= VT_HEIGHT) {
+      vt_scroll_mem ((word*)term->mem, (cur_vt == target_vt) ? (word*)VIDEORAM : NULL);
+      term->y = VT_HEIGHT-1;
+      if (cur_vt == target_vt)  csr_y = VT_HEIGHT-1;
+    }
+  } else if (cur_vt == KERNEL_VT && csr_y >= VT_HEIGHT) {
+    vt_scroll_mem ((word*)VIDEORAM, NULL);     // no buffer: work on the screen
     csr_y = VT_HEIGHT-1;
-  }
-
-  if (scheduler_is_active && term->y >= VT_HEIGHT) {
-    vt_scroll_mem ((word*)term->mem);
-    term->y = VT_HEIGHT-1;
   }
 }
 // old line comment removed
@@ -4213,10 +4340,9 @@ void kputch (byte c) {
     }
   }
 
-  if (csr_x >= 80) {   // end of line reached
-    if (cur_vt == target_vt) { csr_x = 0;    csr_y++;   }
-    if (scheduler_is_active) { term->x = 0;  term->y++; }
-  }
+  // end of line reached?
+  if (cur_vt == target_vt && csr_x >= 80)   { csr_x = 0;    csr_y++;   }
+  if (scheduler_is_active && term->x >= 80) { term->x = 0;  term->y++; }
 
   vt_scroll ();   // scroll if necessary
   if (cur_vt == target_vt) { vt_move_cursor (); };
@@ -4237,7 +4363,7 @@ void uartputc (int c) {
   // taken from the xv6 operating system [CKM12], uart.c
   if (!uart[0]) return;      // leave if we have no first serial port
   // wait until COM1 is ready to receive another byte
-  for (int i = 0; i < 128 && !(inportb (IO_COM1+5) & 0x20); i++) ;
+  for (int i = 0; i < 100000 && !(inportb (IO_COM1+5) & 0x20); i++) ;
   outportb (IO_COM1+0, c);   // write_ the byte
 }
 // old line comment removed
@@ -4326,9 +4452,9 @@ if (scheduler_is_active && ((system_ticks % 10) == 0)) {
 // old line comment removed
 if (mutex_try_lock (paging_lock)) {
   for (int as = 1;  as < MAX_ADDR_SPACES;  as++) {
-    if (address_spaces[as].status != AS_FREE) {
+    if (address_spaces[as].status == AS_USED && address_spaces[as].pd != NULL) {
       page_directory *pd = address_spaces[as].pd;
-      for (int i = 0;  i < 100;  i++) {      // < 768: only work on process memory
+      for (int i = 0;  i < 704;  i++) {      // < 704: only work on user mode memory
         if (pd->ptds[i].present) {           // directory entry in use
           page_table *pt = (page_table*)(PHYSICAL ((pd->ptds[i].frame_addr)<<12));
           for (int j = 0;  j < 1024;  j++) {
@@ -4453,7 +4579,7 @@ void uart2putc (int c) {
   // taken from the xv6 operating system [CKM12], uart.c
   if (!uart[1]) return;      // leave if we have no second serial port
   // wait until COM2 is ready to receive another byte
-  for (int i = 0;  i < 128 && !(inportb (IO_COM2+5) & 0x20);  i++) ;
+  for (int i = 0;  i < 100000 && !(inportb (IO_COM2+5) & 0x20);  i++) ;
   outportb (IO_COM2+0, c);   // write_ the byte
 }
 // old line comment removed
@@ -4473,10 +4599,10 @@ kl_semaphore_table[sid]
     debug_printf ("sem_LOCK going to call resign()\n");  // REMOVE_DEBUGGING_CODE
     
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
   }
   
@@ -4548,10 +4674,10 @@ void mutex_lock (lock lockvar) {
     debug_printf ("LOCK going to call resign()\n");   // REMOVE_DEBUGGING_CODE
     
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
   }
   lockvar->l = 1;
@@ -4847,15 +4973,9 @@ switch (fd) {
   case DEV_STDIN: 
     for (int i = 0;  i < nbyte;  i++) {
       // read_ one character from the keyboard
-      __asm__ ("\
-        .intel_syntax noprefix; \
-        mov eax, 525; \
-        int 0x80; \
-        mov %0, ebx; \
-        .att_syntax"
-        :
-        "=r"(u)
-      );
+      // (returned in EBX; the compiler must know which registers are modified)
+      uint nr = __NR_readchar;
+      asm volatile ("int $0x80" : "=b"(u), "+a"(nr) : : "memory");
       c = (byte) u;
       ((byte*) buf)[i] = c;
     };
@@ -5273,6 +5393,7 @@ byte mx_get_zmap_bit (int device, int i) {
 void mx_set_clear_imap_bit (int device, int i, int value) {
   byte block[1024];
   byte thebyte;
+  mutex_lock (mx_lock);
   readblock (device, 2 + i/8192, (byte*)&block);
   
 // old line comment removed
@@ -5285,12 +5406,14 @@ void mx_set_clear_imap_bit (int device, int i, int value) {
   block[(i%8192)/8] = thebyte;
 // old line comment removed
   writeblock (device, 2 + i/8192, (byte*)&block);  
+  mutex_unlock (mx_lock);
 };
 
 void mx_set_clear_zmap_bit (int device, int i, int value) {
   byte block[1024];
   byte thebyte;
   unsigned int zmap_start = 2 + mx_query_superblock (device, MX_SB_IMAP_BLOCKS);
+  mutex_lock (mx_lock);
   readblock (device, zmap_start + i/8192, (byte*)&block);
   
 // old line comment removed
@@ -5303,12 +5426,19 @@ void mx_set_clear_zmap_bit (int device, int i, int value) {
   block[(i%8192)/8] = thebyte;
 // old line comment removed
   writeblock (device, zmap_start + i/8192, (byte*)&block);  
+  mutex_unlock (mx_lock);
 };
 // old line comment removed
 void mx_set_imap_bit (int device, int i)   { mx_set_clear_imap_bit (device, i, 1); };
 void mx_clear_imap_bit (int device, int i) { mx_set_clear_imap_bit (device, i, 0); };
 void mx_set_zmap_bit (int device, int i)   { mx_set_clear_zmap_bit (device, i, 1); };
 void mx_clear_zmap_bit (int device, int i) { mx_set_clear_zmap_bit (device, i, 0); };
+// old line comment removed
+void mx_free_zone (int device, int zone) {
+  int first_zone = mx_query_superblock (device, MX_SB_FIRSTDATAZONE);
+  if (zone >= first_zone)
+    mx_clear_zmap_bit (device, zone - first_zone + 1);
+}
 // old line comment removed
 int findZeroBitAndSet (byte *block, int maxindex) {
   int i, j;
@@ -5338,16 +5468,20 @@ int mx_request_inode (int device) {
 
   int no_inodes  = sblock->s_ninodes;                // floppy: 480  
   int imap_start = 2;
+  int imap_blocks = sblock->s_imap_blocks;           // block_ will be overwritten
 
   int i, index;
-  for (i = 0;  i < sblock->s_imap_blocks;  i++) {    // all IMAP blocks
+  mutex_lock (mx_lock);
+  for (i = 0;  i < imap_blocks;  i++) {    // all IMAP blocks
     readblock (device, imap_start + i, (byte*)&block);
-    index = findZeroBitAndSet ((byte*)&block, no_inodes);
+    index = findZeroBitAndSet ((byte*)&block, no_inodes + 1 - i*8192);
     if (index != -1) {                               // found one!
       writeblock (device, imap_start + i, (byte*)&block);
+      mutex_unlock (mx_lock);
       return i*8192 + index;
     }
   }
+  mutex_unlock (mx_lock);
   return -1;                                         // found nothing
 };
 
@@ -5362,14 +5496,18 @@ int mx_request_block (int device) {
   int zmap_blocks = sblock->s_zmap_blocks;
   int data_start  = sblock->s_firstdatazone;
   int i, index;
+  mutex_lock (mx_lock);
   for (i = 0;  i < zmap_blocks;  i++) {              // all ZMAP blocks
     readblock (device, zmap_start + i, (byte*)&block);
-    index = findZeroBitAndSet ((byte*)&block, no_zones);
+    index = findZeroBitAndSet ((byte*)&block,
+                               no_zones - data_start + 1 - i*8192);
     if (index != -1) {                               // found one!
       writeblock (device, zmap_start + i, (byte*)&block);
+      mutex_unlock (mx_lock);
       return i*8192 + index + data_start - 1;        // convert to zone number
     }
   }
+  mutex_unlock (mx_lock);
   return -1;                                         // found nothing
 };
 // old line comment removed
@@ -5397,6 +5535,7 @@ int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr,
   int       blockoffset    = i % inodesperblock;  
   // we need to read_ the block, even if this is a write_ operation
   byte block[1024];
+  if (wr_flag)  mutex_lock (mx_lock);
   readblock (device, blockno, (byte*)&block);
   byte *addr = (byte*)&block;      // add offset, beware of pointer arithmetic
   addr += blockoffset * inodesize;
@@ -5405,6 +5544,7 @@ int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr,
   } else {
     memcpy (addr, inodeptr, inodesize);
     writeblock (device, blockno, (byte*)&block);  // write_ whole block to disk
+    mutex_unlock (mx_lock);
   };
   return (i+1);                    // return original number
 };
@@ -5454,6 +5594,7 @@ mx_write_inode (device, inodenr, &inode);        // update directory inode
   }
   
   char block[1024];
+  if (wr_flag)  mutex_lock (mx_lock);
   readblock (device, blockno, (byte*)&block);
   
   int offset = (32*entrynr) % BLOCK_SIZE;
@@ -5463,6 +5604,7 @@ mx_write_inode (device, inodenr, &inode);        // update directory inode
   } else {
     memcpy (((byte*)&block)+offset, entry, 32);       // writing
     writeblock (device, blockno, (byte*)&block);
+    mutex_unlock (mx_lock);
     return true;
   };
 };
@@ -5930,7 +6072,7 @@ if (indirect_zone == 0) {
   if (indirect_zone == -1) {
     debug_printf ("cannot reserve indirection "    // REMOVE_DEBUGGING_CODE
                   "block; disk full\n");           // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);         // undo reservation of data block
+    mx_free_zone (device, zone);         // undo reservation of data block
     return -1;
   }
   inode->i_zone[7] = indirect_zone;
@@ -5959,7 +6101,7 @@ if (double_indirect_zone == 0) {
   if (double_indirect_zone == -1) {
     debug_printf ("cannot reserve double "              // REMOVE_DEBUGGING_CODE
                   "indirection block; disk full\n");    // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);    // undo reservation of data block
+    mx_free_zone (device, zone);    // undo reservation of data block
     return -1;
   }
   inode->i_zone[8] = double_indirect_zone;
@@ -5979,7 +6121,7 @@ if (indirect_zone == 0) {
   if (indirect_zone == -1) {
     debug_printf ("cannot reserve indirection "    // REMOVE_DEBUGGING_CODE
                   "block; disk full\n");           // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);   // undo reservation of data block
+    mx_free_zone (device, zone);   // undo reservation of data block
     return -1;
   }
   
@@ -6089,7 +6231,7 @@ int mx_unlink (int device, const char *path) {
 // old line comment removed
 for (int i = 0;  i < 7;  i++) {
   if (inode.i_zone[i] != 0) {
-    mx_clear_zmap_bit (device, inode.i_zone[i] - 33);  // mark data block as free
+    mx_free_zone (device, inode.i_zone[i]);  // mark data block as free
     inode.i_zone[i] = 0;
   }
 }
@@ -6099,12 +6241,12 @@ if (inode.i_zone[7] != 0) {
   unsigned int *zoneno;
   zoneno = (unsigned int*)ind_block;      // cast to uint*
   int count = 0;
-  while (*zoneno != 0 && count < 256) {
-    mx_clear_zmap_bit (device, *zoneno - 33);        // mark data block as free
+  while (count < 256) {                   // entry 0: hole in the file, ignored
+    mx_free_zone (device, *zoneno);        // mark data block as free
     zoneno++;
     count++;
   }
-  mx_clear_zmap_bit (device, inode.i_zone[7] - 33);  // mark indir. block as free
+  mx_free_zone (device, inode.i_zone[7]);  // mark indir. block as free
   inode.i_zone[7] = 0;
 }
 // old line comment removed
@@ -6116,23 +6258,24 @@ if (inode.i_zone[8] != 0) {
   
   int count1 = 0;
   int count2;
-  while (*ind_zoneno != 0 && count1 < 256) {
+  while (count1 < 256) {
+    if (*ind_zoneno == 0) { ind_zoneno++; count1++; continue; }
     // printf ("re" "ad block %d\n", *ind_zoneno);   // REMOVE_DEBUGGING_CODE
     readblock (device, *ind_zoneno, ind_block);
     unsigned int *zoneno;
     zoneno = (unsigned int*)ind_block;              // cast to uint*
     count2 = 0;
-    while (*zoneno != 0 && count2 < 256) {
-      mx_clear_zmap_bit (device, *zoneno - 33);     // mark data block as free
+    while (count2 < 256) {
+      mx_free_zone (device, *zoneno);     // mark data block as free
       zoneno++;
       count2++;
     }
-    mx_clear_zmap_bit (device, *ind_zoneno - 33);   // mark indir. block as free
+    mx_free_zone (device, *ind_zoneno);   // mark indir. block as free
     ind_zoneno++;
     count1++;
   }
 
-  mx_clear_zmap_bit (device, inode.i_zone[8] - 33); // mark double ind. block free
+  mx_free_zone (device, inode.i_zone[8]); // mark double ind. block free
   inode.i_zone[8] = 0;
 }
 // old line comment removed
@@ -6173,31 +6316,45 @@ int mx_ftruncate (int mfd, int length) {
   int firstblock;
   if (length == 0)  firstblock = 0;
   else              firstblock = last_kept_byte / BLOCK_SIZE + 1;
-  int lastblock  = inode->i_size / BLOCK_SIZE - 1;
+  int lastblock  = (inode->i_size - 1) / BLOCK_SIZE;
   
   if (lastblock >= firstblock) {    // any blocks to delete?
     for (int i = firstblock;  i <= lastblock; i++) {
       // delete block
       int zone = fileblocktozone (device, i, inode);
       printf ("DELETE ZONE %d\n", zone);               // REMOVE_DEBUGGING_CODE
-      mx_clear_zmap_bit (device, zone);
+      mx_free_zone (device, zone);
+      mx_clear_zone_entry (device, i, inode);
     }
   }
 
-  // check indirection blocks
-  if (lastblock > 6   && inode->i_zone[7] != 0) { 
-     
-  }
-  if (lastblock > 262 && inode->i_zone[8] != 0) {
-    
-  }  
-  
   // reset size and write_ changed inode
   inode->i_size = length;
   inode->clean  = false;    // inode was changed
   // mx_write_inode (device, inode->ino, (struct minix2_inode*)inode); // REMOVE_DEBUGGING_CODE
   // printf ("DEBUG: mx_ftruncate finished\n");                        // REMOVE_DEBUGGING_CODE
   return 0;
+}
+// old line comment removed
+void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode) {
+  byte block[BLOCK_SIZE];
+  int  indirect_zone;
+  if (blockno < 7) {                                     // direct block
+    inode->i_zone[blockno] = 0;
+    return;
+  }
+  blockno -= 7;
+  if (blockno < BLOCKADDRESSES_PER_BLOCK) {              // single indirection
+    indirect_zone = inode->i_zone[7];
+  } else {                                               // double indirection
+    if (inode->i_zone[8] == 0)  return;
+    readblock (device, inode->i_zone[8], (char*)block);
+    indirect_zone = ((int*)block)[blockno / BLOCKADDRESSES_PER_BLOCK - 1];
+  }
+  if (indirect_zone == 0)  return;
+  readblock (device, indirect_zone, (char*)block);
+  ((int*)block)[blockno % BLOCKADDRESSES_PER_BLOCK] = 0;
+  writeblock (device, indirect_zone, (char*)block);
 }
 // old line comment removed
 int mx_mkdir (int device, const char *path, int mode) {
@@ -6582,7 +6739,7 @@ void readblock (int device, int blockno, char *buffer) {
   }
   
   // update buffer
-  buffer_write (device, blockno, buffer, BUFFER_CLEAN);
+  buffer_write (device, blockno, buffer, BUFFER_FROM_DISK);
 }
 // old line comment removed
 void writeblock_raw (int device, int blockno, char *buffer, char flag) {
@@ -6642,6 +6799,14 @@ int buffer_write (int dev, int blockno, char *block, char dirtyflag) {
       if ((buffer_cache[i].dev == dev) && (buffer_cache[i].blockno == blockno)) {
         pos = i; break;        // found it!
       }
+    }
+    if (dirtyflag == BUFFER_FROM_DISK) {
+      if (pos != -1) {         // block in cache is newer than the one on disk
+        memcpy (block, buffer_cache[pos].buf, BLOCK_SIZE);
+        mutex_unlock (buffer_lock);
+        return 0;
+      }
+      dirtyflag = BUFFER_CLEAN;
     }
   
     // if not found, create it
@@ -6878,10 +7043,10 @@ if (scheduler_is_active) {
 // old line comment removed
   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
 } else {
   
@@ -6929,28 +7094,32 @@ static inline void repeat_outportsl (int port, void *addr, int cnt) {
                 "rep outsl" :
                 "=S" (addr), "=c" (cnt) :
                 "d" (port), "0" (addr), "1" (cnt) :
-                "cc");
+                "memory", "cc");
 }
 // old line comment removed
 void readsector_hd (int hd, int sector, char *buffer) {
+  if (sector < 0 || sector >= hd_size[hd]) {
+    printf ("ATA: illegal sector %d of disk %d\n", sector, hd);
+    memset (buffer, 0, HD_SECSIZE);
+    return;
+  }
   mutex_lock (hd_lock);
-    hd_direction = HD_OP_READ;
-    
-// old line comment removed
-// do nothing
-// old line comment removed
+    uint eflags = irq_save ();
     
 // old line comment removed
 idewait (0);
 outportb (IO_IDE_DISKSEL,   0xe0 | (hd<<4));   // select disk
+ide_delay ();                                  // give disk time to react
+idewait (0);
 outportb (IO_IDE_DEVCTRL,   0);                // generate interrupt
 outportb (IO_IDE_SEC_COUNT, 1);                // one sector
 // old line comment removed
 outportb (IO_IDE_SECTOR,     sector        & 0xff);
 outportb (IO_IDE_SECTOR+1,  (sector >> 8)  & 0xff);
 outportb (IO_IDE_SECTOR+2,  (sector >> 16) & 0xff);
-outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | ((0xe + hd) << 4) );
+outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | 0xe0 | (hd<<4) );
 // old line comment removed
+hd_error = false;  hd_direction = HD_OP_READ;
 outportb (IO_IDE_COMMAND, IDE_CMD_READ);
 // old line comment removed
     while (hd_direction == HD_OP_READ) { 
@@ -6967,60 +7136,57 @@ if (scheduler_is_active) {
 // old line comment removed
   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
   // debug_printf ("[%d.%d] hd_sleep returned "    // REMOVE_DEBUGGING_CODE
   //               "from resign()\n",              // REMOVE_DEBUGGING_CODE
   //               current_task, system_ticks);    // REMOVE_DEBUGGING_CODE
 } else {
-  
-// old line comment removed
-// do nothing
-// old line comment removed
+  wait_for_interrupt ();     // no processes yet, just wait
 }
 // old line comment removed
                                                                        }
-    
-// old line comment removed
-idewait (0);
-inportb (IO_IDE_STATUS);  // read_ status, ack irq
-// old line comment removed
-    // idewait (0);  // wait for interrupt   // REMOVE_DEBUGGING_CODE
+    irq_restore (eflags);
+    if (hd_error)  printf ("ATA: error reading sector %d of disk %d\n", sector, hd);
     memcpy (buffer, hd_buf, HD_SECSIZE);
-    hd_direction = HD_OP_NONE;
   mutex_unlock (hd_lock);
 }
 // old line comment removed
 void writesector_hd (int hd, int sector, char *buffer) {
+  if (sector < 0 || sector >= hd_size[hd]) {
+    printf ("ATA: illegal sector %d of disk %d\n", sector, hd);
+    return;
+  }
   mutex_lock (hd_lock);
-    hd_direction = HD_OP_WRITE;
     memcpy (hd_buf, buffer, HD_SECSIZE);
-    
-// old line comment removed
-// do nothing
-// old line comment removed
+    uint eflags = irq_save ();
     
 // old line comment removed
 idewait (0);
 outportb (IO_IDE_DISKSEL,   0xe0 | (hd<<4));   // select disk
+ide_delay ();                                  // give disk time to react
+idewait (0);
 outportb (IO_IDE_DEVCTRL,   0);                // generate interrupt
 outportb (IO_IDE_SEC_COUNT, 1);                // one sector
 // old line comment removed
 outportb (IO_IDE_SECTOR,     sector        & 0xff);
 outportb (IO_IDE_SECTOR+1,  (sector >> 8)  & 0xff);
 outportb (IO_IDE_SECTOR+2,  (sector >> 16) & 0xff);
-outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | ((0xe + hd) << 4) );
+outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | 0xe0 | (hd<<4) );
 // old line comment removed
+hd_error = false;  hd_direction = HD_OP_WRITE;
 outportb (IO_IDE_COMMAND, IDE_CMD_WRITE);
 // old line comment removed
     
 // old line comment removed
-inportb          (IO_IDE_STATUS);                         // read_ status, ack irq
-repeat_outportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
-inportb          (IO_IDE_STATUS);                         // read_ status, ack irq
+if (idewait_data () == 0)
+  repeat_outportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
+else {
+  hd_error = true;  hd_direction = HD_OP_NONE;            // don't wait for interrupt
+}
 // old line comment removed
     while (hd_direction == HD_OP_WRITE) { 
 // old line comment removed
@@ -7036,23 +7202,21 @@ if (scheduler_is_active) {
 // old line comment removed
   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
   // debug_printf ("[%d.%d] hd_sleep returned "    // REMOVE_DEBUGGING_CODE
   //               "from resign()\n",              // REMOVE_DEBUGGING_CODE
   //               current_task, system_ticks);    // REMOVE_DEBUGGING_CODE
 } else {
-  
-// old line comment removed
-// do nothing
-// old line comment removed
+  wait_for_interrupt ();     // no processes yet, just wait
 }
 // old line comment removed
                                                                         }
-    hd_direction = HD_OP_NONE;
+    irq_restore (eflags);
+    if (hd_error)  printf ("ATA: error writing sector %d of disk %d\n", sector, hd);
   mutex_unlock (hd_lock);
 }
 // old line comment removed
@@ -7067,17 +7231,17 @@ void writeblock_hd (int hd, int blockno, char *buffer) {
 }
 // old line comment removed
 void ide_handler (context_t *r) {
-  switch (hd_direction) {
-    case HD_OP_READ:  repeat_inportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
-                      hd_direction = HD_OP_NONE;
-                      break;
+  byte status = inportb (IO_IDE_STATUS);          // read_ status, ack irq
+  if (hd_direction == HD_OP_NONE || (status & IDE_BSY))
+    return;                                       // no request waiting or not finished
 
-    case HD_OP_WRITE: hd_direction = HD_OP_NONE;
-                      break;
-
-    case HD_OP_NONE:  printf ("Funny IDE interrupt -- no request waiting\n");
-                      return; 
+  if (status & (IDE_ERR | IDE_DF))
+    hd_error = true;
+  else if (hd_direction == HD_OP_READ) {
+    if (!(status & IDE_DRQ))  return;             // no data yet
+    repeat_inportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
   }
+  hd_direction = HD_OP_NONE;                      // operation is complete
 
   if (scheduler_is_active) {
     int tid;
@@ -7089,58 +7253,61 @@ void ide_handler (context_t *r) {
   }
 }
 // old line comment removed
+void ide_delay () {
+  for (int i = 0;  i < 4;  i++)  inportb (IO_IDE_DEVCTRL);
+}
+
 int idewait (int checkerr) {
-  
-// old line comment removed
-asm ("sti");    // set interrupt flag
-// old line comment removed
   int r;
-  for (;;) {
+  for (int i = 0;  ;  i++) {
     r = inportb (IO_IDE_STATUS);
     if ((r & (IDE_BSY | IDE_DRDY)) == IDE_DRDY)  break;  // ready, not busy
+    if (i == IDE_MAX_POLLS)  return -1;                  // timeout
   }
-  if (checkerr && (r & (IDE_DF|IDE_ERR)) != 0) {
-    
-// old line comment removed
-asm ("cli");    // clear interrupt flag
-// old line comment removed
-    return -1;
-  } else {
-    if (current_task > 1) { 
-// old line comment removed
-asm ("cli");    // clear interrupt flag
-// old line comment removed
-                                                   }  // see comment
-    return 0;
+  if (checkerr && (r & (IDE_DF|IDE_ERR)) != 0)  return -1;
+  return 0;
+}
+
+int idewait_data () {
+  ide_delay ();
+  for (int i = 0;  i < IDE_MAX_POLLS;  i++) {
+    int r = inportb (IO_IDE_STATUS);
+    if (r & IDE_BSY)              continue;              // other bits are not valid
+    if (r & (IDE_DF | IDE_ERR))   return -1;             // error
+    if (r & IDE_DRQ)              return 0;              // ready for data transfer
   }
-// OLD CODE:                                                        // REMOVE_DEBUGGING_CODE
-// while (((r = inportb (IO_IDE_STATUS)) & (IDE_BSY|IDE_DRDY)) != IDE_DRDY) // REMOVE_DEBUGGING_CODE
-//   printf ("=");                                                  // REMOVE_DEBUGGING_CODE
+  return -1;                                             // timeout
 }
 // old line comment removed
 void ata_init () {
   // detect installed hard disks
-  word buf[512]; short drivecount = 0;
+  word buf[256]; short drivecount = 0;
   char *names[2] = { "hda", "hdb" };
   printf ("ATA: ");
   for (int disk = 0;  disk < 2;  disk++) {
     outportb (IO_IDE_DISKSEL, 0xe0 | (disk<<4));         // select disk
-    for (int i = 0;  i < 1000;  i++) {
-      if (inportb (IO_IDE_STATUS) != 0) {
-        drivecount++;
-        outportb (IO_IDE_COMMAND, IDE_CMD_IDENT);        // identify!
-        repeat_inportsl (IO_IDE_DATA, buf, 256);         // 512 bytes = 256 words
-        hd_size[disk] =   (ulonglong)buf[100]       + (((ulonglong)buf[101])<<16)
-                      + (((ulonglong)buf[102])<<32) + (((ulonglong)buf[103])<<48);
-        if (drivecount > 1) printf (", ");
-        printf ("%s (%d KByte)", names[disk], 
-                hd_size[disk]/2);                        // 512-byte sectors!
-        break;
-      }
-    }
+    ide_delay ();
+    byte status = inportb (IO_IDE_STATUS);
+    if (status == 0 || status == 0xFF)  continue;        // no such disk
+    if (idewait (0) != 0)               continue;
+    outportb (IO_IDE_DEVCTRL, 2);                        // don't generate interrupt
+    outportb (IO_IDE_COMMAND, IDE_CMD_IDENT);            // identify!
+    if (idewait_data () != 0)           continue;        // no hard disk
+    repeat_inportsl (IO_IDE_DATA, buf, HD_SECSIZE / 4);  // 512 bytes = 256 words
+    drivecount++;
+    hd_size[disk] =   (ulonglong)buf[100]       + (((ulonglong)buf[101])<<16)
+                  + (((ulonglong)buf[102])<<32) + (((ulonglong)buf[103])<<48);
+    if (hd_size[disk] == 0)                              // disk supports only LBA28
+      hd_size[disk] = buf[60] + ((ulonglong)buf[61]<<16);
+    if (drivecount > 1) printf (", ");
+    printf ("%s (%d KByte)", names[disk], 
+            (int)(hd_size[disk]/2));                     // 512-byte sectors!
   }
   printf ("\n");
   outportb (IO_IDE_DISKSEL, 0xe0 | (0<<4));              // select disk 0
+  ide_delay ();
+  inportb  (IO_IDE_STATUS);                              // ack old interrupt
+  outportb (IO_IDE_DEVCTRL, 0);                          // allow interrupts
   
   // install the interrupt handler
   install_interrupt_handler (IRQ_IDE, ide_handler);
@@ -7193,6 +7360,17 @@ byte inb_delay (word __port) {
   return data;
 }
 // old line comment removed
+void udelay (int us) {
+  while (us-- > 0)  outportb (0xE0, 0);
+}
+
+void sleep_ticks (uint ticks) {     // 100 ticks = 1 second
+  uint start = system_ticks;
+  uint eflags = irq_save ();
+  while (system_ticks - start < ticks)  wait_for_interrupt ();
+  irq_restore (eflags);
+}
+// old line comment removed
 int fdc_command (int cmd, int drive, int track, int sector) {
   fdc_drive  = drive;
   fdc_track  = track;
@@ -7216,7 +7394,7 @@ if (!current_fdd->motor) {
                                 fdc_drive | (16 << fdc_drive));
   current_fdd->motor = 1;
   fdd[!fdc_drive].motor = 0;
-  for (int i = 0;  i < 500000;  i++);  // delay
+  sleep_ticks (HZ * 3 / 10);           // 300 ms until motor has reached its speed
 }
 // old line comment removed
     if (!fdc_seek ())  continue;
@@ -7299,27 +7477,23 @@ void fdc_mode () {
 }
 // old line comment removed
 void fdc_sleep () {
-  if ((current_task > 1) && scheduler_is_active) {
-    // block process
+  // called with interrupts off
+  while (fdc_waits_interrupt) {
     fdc_is_busy = true;
-    
+    if (current_task > 0 && scheduler_is_active) {
+      // block process
+      block (&floppy_queue, TSTATE_WAITFLP);
+      debug_printf ("fdc_sleep going to call resign()\n");    // REMOVE_DEBUGGING_CODE
+      
 // old line comment removed
-// do nothing
-// old line comment removed
-                                          // access thread table
-    block (&floppy_queue, TSTATE_WAITFLP);
-    debug_printf ("fdc_sleep going to call resign()\n");    // REMOVE_DEBUGGING_CODE
-    
-// old line comment removed
-// do nothing
-// old line comment removed
-    
-// old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
+    } else {
+      wait_for_interrupt ();     // no processes yet, just wait
+    }
   }
   fdc_is_busy = false;
 };
@@ -7344,7 +7518,7 @@ void fdc_timer () {
     fdc_timeout = true;
     fdc_wakeup ();
   } else if ((fdd[0].motor | fdd[1].motor) && 
-             ~(fdc_lock->l) && !--fdc_ticks_till_motor_stops) {
+             !(fdc_lock->l) && --fdc_ticks_till_motor_stops <= 0) {
     
 // old line comment removed
 outb_delay (IO_FLOPPY_OUTPUT,
@@ -7355,7 +7529,9 @@ fdd[0].motor = fdd[1].motor = 0;
 }
 // old line comment removed
 int wait_fdc_interrupt () {
+  // called with interrupts off, so we cannot miss the interrupt
   fdc_ticks = 0;                  // reset the wait time
+  fdc_timeout = false;
   fdc_waits_interrupt = true;     // yes, we wait
   fdc_sleep ();
   if (fdc_timeout) {              // a timeout occurred
@@ -7382,13 +7558,15 @@ int fdc_seek () {
   
   if (fdc_need_reset || wait_fdc_interrupt ())  return false;
 
-  current_fdd->current_track = fdc_track;
   fdc_out (FLOPPY_SENSE);
 
   if (!fdc_getresults ())  return false;
   if ((fdc_results[0] & TEST_BITS) != SEEK_OK ||
-      fdc_results[1] != fdc_track * (current_fdd_type->trackstep + 1))
+      fdc_results[1] != fdc_track * (current_fdd_type->trackstep + 1)) {
+    current_fdd->calibrated = 0;         // we don't know where the head is
     return false;
+  }
+  current_fdd->current_track = fdc_track;
   return true;
 }
 // old line comment removed
@@ -7407,6 +7585,7 @@ mutex_lock (fdc_lock);
   spt = current_fdd_type->sectors * 2;  // 36 ??
   ctrack   = block / spt;
   csector  = block % spt;
+uint eflags = irq_save ();   // no interrupts while we talk to the controller
 // old line comment removed
   result = fdc_command (FLOPPY_READ, device, ctrack, csector);  // will sleep
   if (result) {
@@ -7418,6 +7597,7 @@ mutex_lock (fdc_lock);
   }
   
 // old line comment removed
+irq_restore (eflags);
 mutex_unlock (fdc_lock);
 if (result) return FD_SECSIZE;
 else        return 0;
@@ -7439,12 +7619,14 @@ mutex_lock (fdc_lock);
   spt = current_fdd_type->sectors * 2;  // 36 ??
   ctrack   = block / spt;
   csector  = block % spt;
+uint eflags = irq_save ();   // no interrupts while we talk to the controller
 // old line comment removed
   // memcpy (PHYSICAL(&fdc_buf[csector << 9]), (void *)buffer, FD_SECSIZE);  // REMOVE_DEBUGGING_CODE
   memcpy (PHYSICAL(fdc_buf), (void *)buffer, FD_SECSIZE);
   result = fdc_command (FLOPPY_WRITE, device, ctrack, csector);  // will sleep
   
 // old line comment removed
+irq_restore (eflags);
 mutex_unlock (fdc_lock);
 if (result) return FD_SECSIZE;
 else        return 0;
@@ -7468,16 +7650,18 @@ void fdc_reset () {
 // do nothing
 // old line comment removed
   outb_delay (IO_FLOPPY_OUTPUT, FLOPPY_DMAINT_ENABLE);
-  for (int i = 0;  i < 10000;  i++)  asm ("nop");   // wait a bit
+  udelay (20);                                      // wait a bit
   outb_delay (IO_FLOPPY_OUTPUT, FLOPPY_CONTROLLER_ENABLE | FLOPPY_DMAINT_ENABLE);
 
-  fdc_need_reset = 0;
+  fdc_need_reset = fdc_timeout = 0;
   fdd[0].calibrated = fdd[1].calibrated = 0;
   fdd[0].motor      = fdd[1].motor      = 0;
 
   if (wait_fdc_interrupt ())  printf ("FDC: can't reset controller (timeout)\n");
-  fdc_out (FLOPPY_SENSE);
-  if (!fdc_getresults ())  printf ("FDC: can't reset controller\n");
+  for (int i = 0;  i < 4;  i++) {        // the controller reports a status change
+    fdc_out (FLOPPY_SENSE);              // for each of the four possible drives
+    if (!fdc_getresults ()) { printf ("FDC: can't reset controller\n"); break; }
+  }
 }
 // old line comment removed
 int fdc_recalibrate () {
@@ -7494,7 +7678,7 @@ if (!current_fdd->motor) {
                                 fdc_drive | (16 << fdc_drive));
   current_fdd->motor = 1;
   fdd[!fdc_drive].motor = 0;
-  for (int i = 0;  i < 500000;  i++);  // delay
+  sleep_ticks (HZ * 3 / 10);           // 300 ms until motor has reached its speed
 }
 // old line comment removed
   fdc_out (FLOPPY_RECALIBRATE);
@@ -7534,6 +7718,7 @@ void fdc_init () {
     enable_interrupt (IRQ_FDC);
     outportb (IO_FLOPPY_RATE,    0); // FDC Reset
     outportb (IO_FLOPPY_OUTPUT, 12); // enable DMA, disable Reset
+    fdc_need_reset = 1;              // do a proper reset before first access
   }
 }
 // old line comment removed
@@ -7589,10 +7774,10 @@ switch (tcb->state) {
                 if (pid == current_task) {
                   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
                               // enter scheduler_
                 }
@@ -7603,7 +7788,12 @@ case SIGCONT:   if (tcb->state == TSTATE_STOPPED) {
                 }  // else ignore
                 return 0;
 // old line comment removed
-case SIGKILL:   
+case SIGKILL:   if (tcb->state == TSTATE_WAITHD || tcb->state == TSTATE_WAITFLP ||
+                    tcb->state == TSTATE_WAITSD || tcb->state == TSTATE_LOCKED) {
+                  tcb->sig_pending |= (1<<SIGKILL);     // must finish its work first
+                  return 0;
+                }
+                
 // old line comment removed
 switch (tcb->state) {
   case TSTATE_READY:   remove_from_ready_queue (pid);                       break;
@@ -7628,15 +7818,16 @@ thread_table[current_task].terminal = tmp_term;
                 wake_waiting_parent_process (pid);
                 
 // old line comment removed
+vt_save_screen ();
 scheduler_is_active = true;   _set_statusline ("SCH:ON ", 16);
 // old line comment removed
                 if (pid == current_task) {
                   
 // old line comment removed
-asm (".intel_syntax noprefix; \
+asm volatile (".intel_syntax noprefix; \
   mov eax, 66;; \
   int 0x80;; \
-  .att_syntax; ");
+  .att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", "memory", "cc");
 // old line comment removed
                               // enter scheduler_
                 }
@@ -8212,6 +8403,7 @@ void ksh_run_command (char *s) {
   else if ( strequal (s, "longhelp") ) { ksh_command_longhelp (); }
   else if ( strequal (s, "enable") )   { 
 // old line comment removed
+vt_save_screen ();
 scheduler_is_active = true;   _set_statusline ("SCH:ON ", 16);
 // old line comment removed
                                                               }
@@ -8283,6 +8475,7 @@ asm ("sti");    // set interrupt flag
       statusline_blue ();  // restore normal color
       
 // old line comment removed
+vt_save_screen ();
 scheduler_is_active = true;   _set_statusline ("SCH:ON ", 16);
 // old line comment removed
       return; 
@@ -8540,6 +8733,7 @@ thread_table[0].prev = 0;
 thread_table[0].next = 0;
 // old line comment removed
 paging_lock = get_new_lock ("paging");
+swap_lock   = get_new_lock ("swap file");
 // old line comment removed
 swapper_lock = get_new_lock ("swapper");
 // old line comment removed
@@ -8548,6 +8742,8 @@ for (int i = 0;  i < MAX_SEMAPHORES;  i++) {
   initialize_blocked_queue (&kl_semaphore_table[i].bq);
   kl_semaphore_table[i].used = false;
 }
+// old line comment removed
+mx_lock = get_new_lock ("minix metadata");
 // old line comment removed
 serial_disk_lock = get_new_lock ("serial disk");
 // old line comment removed
@@ -8558,7 +8754,7 @@ uartinit (1);
                          // for debugging
   
 // old line comment removed
-// file page directory with null entries
+// fill page directory with null entries
 for (int i = 0;  i < 1024;  i++) {
   fill_page_table_desc (&(current_pd->ptds[i]), false, false, false, 0);
 };
@@ -8647,20 +8843,20 @@ fill_idt_entry (128,
                 0b1110,   // flags: 1 (present), 11 (DPL 3), 0
                 0b1110);  // type: 1110 (32 bit interrupt gate)
 // old line comment removed
-outportb (IO_PIC_MASTER_CMD,  0x11);  // ICW1: initialize; begin programming
-outportb (IO_PIC_SLAVE_CMD,   0x11);  // ICW1: dito, for PIC2
+outb_delay (IO_PIC_MASTER_CMD,  0x11);  // ICW1: initialize; begin programming
+outb_delay (IO_PIC_SLAVE_CMD,   0x11);  // ICW1: dito, for PIC2
 // old line comment removed
-outportb (IO_PIC_MASTER_DATA, 0x20);  // ICW2 for PIC1: offset 0x20 
+outb_delay (IO_PIC_MASTER_DATA, 0x20);  // ICW2 for PIC1: offset 0x20 
                                       // (remaps 0x00..0x07 -> 0x20..0x27)
-outportb (IO_PIC_SLAVE_DATA,  0x28);  // ICW2 for PIC2: offset 0x28 
+outb_delay (IO_PIC_SLAVE_DATA,  0x28);  // ICW2 for PIC2: offset 0x28 
                                       // (remaps 0x08..0x0f -> 0x28..0x2f)
 // old line comment removed
-outportb (IO_PIC_MASTER_DATA, 0x04);  // ICW3 for PIC1: there's a slave on IRQ 2 
+outb_delay (IO_PIC_MASTER_DATA, 0x04);  // ICW3 for PIC1: there's a slave on IRQ 2 
                                       // (0b00000100 = 0x04)
-outportb (IO_PIC_SLAVE_DATA,  0x02);  // ICW3 for PIC2: your slave ID is 2
+outb_delay (IO_PIC_SLAVE_DATA,  0x02);  // ICW3 for PIC2: your slave ID is 2
 // old line comment removed
-outportb (IO_PIC_MASTER_DATA, 0x01);  // ICW4 for PIC1 and PIC2: 8086 mode
-outportb (IO_PIC_SLAVE_DATA,  0x01);
+outb_delay (IO_PIC_MASTER_DATA, 0x01);  // ICW4 for PIC1 and PIC2: 8086 mode
+outb_delay (IO_PIC_SLAVE_DATA,  0x01);
 // old line comment removed
 set_irqmask (0xFFFF);           // initialize IRQ mask
 enable_interrupt (IRQ_SLAVE);   // IRQ slave
@@ -8680,6 +8876,7 @@ install_interrupt_handler (IRQ_TIMER, timer_handler);
 enable_interrupt (IRQ_TIMER);
 // old line comment removed
 // code adapted from http://wiki.osdev.org/CMOS
+do { outportb (IO_CMOS_CMD, 10); } while (inportb (IO_CMOS_DATA) & 0x80);
 outportb (IO_CMOS_CMD,    0); byte second =  inportb (IO_CMOS_DATA);
 outportb (IO_CMOS_CMD,    2); byte minute =  inportb (IO_CMOS_DATA);
 outportb (IO_CMOS_CMD,    4); byte hour =    inportb (IO_CMOS_DATA);
@@ -8708,11 +8905,12 @@ KMAP ( &(video_pt.pds[0xB8]), 0xB8*4096 );   // one page of video RAM
 // enter new table in page directory
 KMAPD ( &(current_pd->ptds[0]), (memaddress) (&video_pt) - 0xC0000000 );
 
-gdt_flush ();
+// old line comment removed
+asm volatile ("mov %%cr3, %%eax; mov %%eax, %%cr3" : : : "eax", "memory");
 // old line comment removed
 memset (ftable, 0, NUMBER_OF_FRAMES/8);  // all frames are free
 // old line comment removed
-memset (ftable, 0xff, 128);
+memset (ftable, 0xFF, 128);
 free_frames -= 1024;
 // old line comment removed
 for (uint fid = 0;  fid < NUMBER_OF_FRAMES;  fid++) {
@@ -8732,7 +8930,8 @@ kputs ("RAM: 64 MByte, mapped to 0xD0000000-0xD3FFFFFF\n");
 VIDEORAM = 0xD00B8000;
 // remove first page table (including the old video mapping)
 fill_page_table_desc (&current_pd->ptds[0], 0, 0, 0, 0);
-gdt_flush ();
+// old line comment removed
+asm volatile ("mov %%cr3, %%eax; mov %%eax, %%cr3" : : : "eax", "memory");
 // old line comment removed
 initialize_blocked_queue (&waitpid_queue);
 // old line comment removed
@@ -8847,6 +9046,8 @@ install_syscall_handler (__NR_sync, syscall_sync);
 install_syscall_handler (__NR_kill, syscall_kill);
 // old line comment removed
 install_syscall_handler (__NR_signal, syscall_signal);
+// old line comment removed
+install_syscall_handler (__NR_sigreturn, syscall_sigreturn);
 // old line comment removed
 install_syscall_handler (__NR_setuid32, syscall_setuid);
 install_syscall_handler (__NR_setgid32, syscall_setgid);

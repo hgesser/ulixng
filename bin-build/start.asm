@@ -20,11 +20,11 @@ gdt_data: dd 0, 0    ; selector 0x00: empty entry
 
           ; code selector 0x08:
           ; base 0x40000000, limit 0xFFFFF, type 10011010, flags 1100
-          db 0x0F, 0xFF, 0, 0, 0, 10011010b, 11001111b, 0x40    
+          db 0xFF, 0xFF, 0, 0, 0, 10011010b, 11001111b, 0x40    
         
           ; data selector 0x10: 
           ; base 0x40000000, limit 0xFFFFF, type 10010010, flags 1100
-          db 0x0F, 0xFF, 0, 0, 0, 10010010b, 11001111b, 0x40    
+          db 0xFF, 0xFF, 0, 0, 0, 10010010b, 11001111b, 0x40    
 gdt_end:
 global start
 [section .setup]
@@ -101,6 +101,7 @@ irq_common_stub:            ; this is the identical part
        push es
        push fs
        push gs
+       cld       ; gcc expects a cleared direction flag
        push esp  ; pointer to the context_t
        call irq_handler     ; call C function
        pop esp
@@ -150,7 +151,7 @@ fault13: fault_macro_no0  13   ;  General Protection Fault
 fault14: fault_macro_no0  14   ;  Page Fault
 fault15: fault_macro_0    15   ;  (reserved)
 fault16: fault_macro_0    16   ;  Floating Point
-fault17: fault_macro_0    17   ;  Alignment Check
+fault17: fault_macro_no0  17   ;  Alignment Check
 fault18: fault_macro_0    18   ;  Machine Check
 fault19: fault_macro_0    19   ;  (reserved)
 fault20: fault_macro_0    20   ;  (reserved)
@@ -172,6 +173,7 @@ fault_common_stub:
     push es
     push fs
     push gs
+    cld       ; gcc expects a cleared direction flag
     push esp  ; pointer to the context_t
     call fault_handler    ; call C function
     pop esp
@@ -221,6 +223,7 @@ syscallh: push byte 0       ; put 128 on the stack so it looks the same
           push es
           push fs
           push gs
+          cld       ; gcc expects a cleared direction flag
           push esp  ; pointer to the context_t
           call syscall_handler
           pop esp
@@ -231,8 +234,34 @@ syscallh: push byte 0       ; put 128 on the stack so it looks the same
           popa
           add  esp, 8       ; undo the two "push byte" commands from the start_
           iret
-           global get_eip
-           
-get_eip:   pop eax       ; top of stack contains return address
-           push eax      ; write it back
+[section .text]
+           global context_switch
+context_switch:
+           mov  eax, [esp+4]     ; address of old thread's esp0 field
+           mov  edx, [esp+8]     ; new stack pointer
+           mov  ecx, [esp+12]    ; new CR3 value (or 0)
+           push ebp
+           push ebx
+           push esi
+           push edi
+           mov  [eax], esp       ; save old stack pointer
+           test ecx, ecx
+           jz   .same_address_space
+           mov  cr3, ecx         ; no stack access between here ...
+.same_address_space:
+           mov  esp, edx         ; ... and here
+           pop  edi
+           pop  esi
+           pop  ebx
+           pop  ebp
            ret
+
+           global start_new_task
+start_new_task:                  ; stack contains a context_t structure
+           pop  gs
+           pop  fs
+           pop  es
+           pop  ds
+           popa
+           add  esp, 8           ; for errcode, irq no.
+           iret

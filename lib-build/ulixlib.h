@@ -1,10 +1,10 @@
-#line 2252 ""
+// old line comment removed
 // ulixlib.h
 // To compile a Ulix program, include "ulixlib.h"
-#line 1117 ""
+// old line comment removed
 /*
-Copyright (c) 2008-2014 Felix Freiling, University of Erlangen-Nürnberg, Germany
-Copyright (c) 2011-2014 Hans-Georg Eßer, University of Erlangen-Nürnberg, Germany
+Copyright (c) 2008-2015 Felix Freiling, University of Erlangen-Nürnberg, Germany
+Copyright (c) 2011-2015 Hans-Georg Eßer, University of Erlangen-Nürnberg, Germany
 
 This program is free software: you can redistribute it and/or modify it under 
 the terms of the GNU General Public License as published by the Free Software 
@@ -16,13 +16,13 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License along with this 
 program.  If not, see <http://www.gnu.org/licenses/>.                            */
-#line 2117 ""
+// old line comment removed
 #define true  1
 #define false 0
 #define NULL ((void*) 0)
-#line 5565 ""
+// old line comment removed
 #define MEM_SIZE 1024*1024*64       // 64 MByte
-#line 9597 ""
+// old line comment removed
 // Thread states
 #define TSTATE_READY     1   // process is ready
 #define TSTATE_FORK      3   // fork() has not completed
@@ -34,7 +34,7 @@ program.  If not, see <http://www.gnu.org/licenses/>.                           
 #define TSTATE_LOCKED    9   // wait for lock
 #define TSTATE_STOPPED  10   // stopped by SIGSTOP signal
 #define TSTATE_WAITHD   11   // wait for hard disk
-#line 11059 ""
+// old line comment removed
 #define __NR_exit          1
 #define __NR_fork          2
 #define __NR_read          3
@@ -69,81 +69,81 @@ program.  If not, see <http://www.gnu.org/licenses/>.                           
 #define __NR_setregid32  204
 #define __NR_setuid32    213
 #define __NR_setgid32    214
-#line 11192 ""
+// old line comment removed
 #define __NR_get_errno 501
 #define __NR_set_errno 502
-#line 12003 ""
+// old line comment removed
 #define __NR_resign       66
-#line 12081 ""
+// old line comment removed
 #define __NR_gettid  21
-#line 12121 ""
+// old line comment removed
 #define __NR_getpsinfo 503
-#line 12176 ""
+// old line comment removed
 #define __NR_setpsname 504
-#line 13960 ""
+// old line comment removed
 #define __NR_pthread_create 506
-#line 14038 ""
+// old line comment removed
 #define __NR_pthread_exit 507
-#line 16299 ""
+// old line comment removed
 #define __NR_get_free_frames   509
 #define __NR_free_a_frame      510
-#line 17195 ""
+// old line comment removed
 #define __NR_clrscr   512
 #define __NR_get_xy   513
 #define __NR_set_xy   514
-#line 17291 ""
+// old line comment removed
 #define __NR_read_screen   515
 #define __NR_write_screen  516
-#line 19321 ""
+// old line comment removed
 #define __NR_pthread_mutex_init 517
-#line 19389 ""
+// old line comment removed
 #define __NR_pthread_mutex_lock    518
 #define __NR_pthread_mutex_unlock  519
 #define __NR_pthread_mutex_trylock 526
-#line 19452 ""
+// old line comment removed
 #define __NR_pthread_mutex_destroy 520
-#line 21710 ""
+// old line comment removed
 #define __NR_readchar  525
-#line 22328 ""
+// old line comment removed
 #define __NR_isatty  521
-#line 25535 ""
+// old line comment removed
 #define __NR_diskfree  522
-#line 19315 ""
+// old line comment removed
 #define EAGAIN 35
-#line 19382 ""
+// old line comment removed
 #define EBUSY           16          // device / resource busy
-#line 29137 ""
+// old line comment removed
 #define EPERM   1  // not permitted
 #define ESRCH   3  // no such process
 #define EINVAL 22  // invalid argument
-#line 29750 ""
+// old line comment removed
 #define ENOENT          2               // No such file or directory
 #define EACCES          13              // Permission denied
-#line 12668 ""
+// old line comment removed
 #define CMDLINE_LENGTH 50   // how long can a process name be?
-#line 15078 ""
+// old line comment removed
 #define __NR_idle 505
-#line 15743 ""
+// old line comment removed
 #define __NR_page_out 508
-#line 16458 ""
+// old line comment removed
 #define KEY_ESC     27
 #define KEY_UP     191
 #define KEY_DOWN   192
 #define KEY_LEFT   193
 #define KEY_RIGHT  194
-#line 16977 ""
+// old line comment removed
 #define VT_NORMAL_BACKGROUND (0x0F << 8)
 #define VT_BLUE_BACKGROUND   (0x1F << 8)
 #define VT_RED_BACKGROUND    (0x4F << 8)
-#line 17102 ""
+// old line comment removed
 #define __NR_setterm  511
-#line 21697 ""
+// old line comment removed
 #define STDIN_FILENO  0
 #define STDOUT_FILENO 1
 #define STDERR_FILENO 2
-#line 22113 ""
+// old line comment removed
 #define MAX_PFD 16   // up to 16 open_ files per process
-#line 23725 ""
+// old line comment removed
 #define S_IRWXU  0000700    // RWX mask for owner
 #define S_IRUSR  0000400    // R for owner
 #define S_IWUSR  0000200    // W for owner
@@ -171,21 +171,21 @@ program.  If not, see <http://www.gnu.org/licenses/>.                           
 #define S_IFREG  0100000    // regular
 #define S_IFLNK  0120000    // symbolic link
 #define S_IFSOCK 0140000    // socket
-#line 23828 ""
+// old line comment removed
 #define O_RDONLY        0x0000     // read only
 #define O_WRONLY        0x0001     // write only
 #define O_RDWR          0x0002     // read and write
 #define O_APPEND        0x0008     // append mode
 #define O_CREAT         0x0200     // create file
-#line 24251 ""
+// old line comment removed
 #define SEEK_SET 0    // absolute offset
 #define SEEK_CUR 1    // relative offset
 #define SEEK_END 2    // EOF plus offset
-#line 29112 ""
+// old line comment removed
 #define SIG_DFL ((sighandler_t)0)     // default signal handling
 #define SIG_IGN ((sighandler_t)1)     // ignore signal
 #define SIG_ERR ((sighandler_t)-1)    // error code
-#line 29149 ""
+// old line comment removed
 #define SIGHUP     1
 #define SIGINT     2
 #define SIGQUIT    3
@@ -216,30 +216,32 @@ program.  If not, see <http://www.gnu.org/licenses/>.                           
 #define SIGPROF   27
 #define SIGUSR1   30
 #define SIGUSR2   31
-#line 30072 ""
+// old line comment removed
+#define __NR_sigreturn 527
+// old line comment removed
 #define __NR_login 523
-#line 30239 ""
+// old line comment removed
 #define QUERY_UID  0
 #define QUERY_EUID 1
 #define QUERY_GID  2
 #define QUERY_EGID 3
 #define __NR_query_ids 524
-#line 2255 ""
+// old line comment removed
                       
-#line 11213 ""
+// old line comment removed
 #define errno (syscall1(__NR_get_errno))
-#line 30591 ""
+// old line comment removed
 #define strequal(s1,s2) (!strcmp((s1),(s2)))
 #define strdiff(s1,s2)  (strcmp((s1),(s2)))
-#line 2256 ""
+// old line comment removed
                               
-#line 22473 ""
+// old line comment removed
 #define gets(s) ((ureadline(s,9999,true)), s)
-#line 2109 ""
+// old line comment removed
 typedef unsigned char            byte;
 typedef unsigned char         boolean;
 typedef unsigned short           word;
-#line 2127 ""
+// old line comment removed
 typedef unsigned char         uint8_t;
 typedef unsigned short       uint16_t;
 typedef unsigned int         uint32_t;
@@ -249,22 +251,22 @@ typedef int                    size_t;
 typedef unsigned int             uint;   // short names for "unsigned int",
 typedef unsigned long           ulong;   // "unsigned long" and
 typedef unsigned long long  ulonglong;   // "unsigned long long" (64 bit)
-#line 2142 ""
+// old line comment removed
 typedef unsigned int       memaddress;
-#line 8106 ""
+// old line comment removed
 typedef unsigned int addr_space_id;
-#line 9503 ""
+// old line comment removed
 typedef unsigned int thread_id;
-#line 29073 ""
+// old line comment removed
 typedef void (*sighandler_t)(int);
-#line 7223 ""
+// old line comment removed
 typedef struct {
   unsigned int gs, fs, es, ds;
   unsigned int edi, esi, ebp, esp, ebx, edx, ecx, eax;
   unsigned int int_no, err_code;
   unsigned int eip, cs, eflags, useresp, ss;
 } context_t;
-#line 9314 ""
+// old line comment removed
 typedef struct {
   thread_id  pid;         // process id
   thread_id  tid;         // thread id
@@ -275,49 +277,49 @@ typedef struct {
   memaddress eip;         // program counter
   memaddress ebp;         // base pointer
   
-#line 8119 ""
+// old line comment removed
 addr_space_id addr_space;
-#line 9675 ""
+// old line comment removed
 thread_id next;       // id of the ``next'' thread
 thread_id prev;       // id of the ``previous'' thread
-#line 9988 ""
+// old line comment removed
 boolean used;
-#line 11134 ""
+// old line comment removed
 int error;
-#line 11880 ""
+// old line comment removed
 int exitcode;
 int waitfor;    // pid of the child that this process waits for
-#line 12672 ""
+// old line comment removed
 char cmdline[CMDLINE_LENGTH];
-#line 13822 ""
-boolean   new;                    // is this thread new?
+// old line comment removed
 void      *top_of_thread_kstack;  // extra kernel stack for this thread
-#line 16999 ""
+// old line comment removed
 int terminal;
-#line 22119 ""
+// old line comment removed
 int files[MAX_PFD];
-#line 22499 ""
+// old line comment removed
 char cwd[256];
-#line 29081 ""
+// old line comment removed
   sighandler_t sighandlers[32];
+  memaddress   sigreturn_addr;     // code which is executed after a handler
   unsigned long sig_pending;
   unsigned long sig_blocked;
-#line 29606 ""
+// old line comment removed
 word uid;   // user ID
 word gid;   // group ID
 word euid;  // effective user ID
 word egid;  // effective group ID
 word ruid;  // real user ID
 word rgid;  // real group ID
-#line 9324 ""
+// old line comment removed
 } TCB;
-#line 13745 ""
+// old line comment removed
 typedef void *pthread_t;
 typedef void pthread_attr_t;   // attributes not implemented
-#line 19272 ""
+// old line comment removed
 typedef int pthread_mutex_t;
 typedef int pthread_mutexattr_t;
-#line 25305 ""
+// old line comment removed
 struct stat {
   unsigned int   st_dev;     // ID of device containing file
   unsigned short st_ino;     // inode number
@@ -331,12 +333,12 @@ struct stat {
   unsigned int   st_mtime;   // time of last modification
   unsigned int   st_ctime;   // time of last status change
 };
-#line 25360 ""
+// old line comment removed
 struct dir_entry {
   word inode;              // inode number
   byte filename[64];       // filename
 };
-#line 25433 ""
+// old line comment removed
 struct diskfree_query {
   int device;         // device ID (is set before calling mx_diskfree)
   int size;           // size of filesystem, in blocks
@@ -346,9 +348,15 @@ struct diskfree_query {
   char mount[256];    // mount point
   char fstype[10];    // filesystem name, e.g. "minix"
 };
-#line 2258 ""
+// old line comment removed
+struct signal_frame {
+  memaddress ret_addr;    // return address of the handler: signal_return
+  uint       signo;       // argument of the handler
+  context_t  context;     // registers of the interrupted process
+};
+// old line comment removed
                              
-#line 30100 ""
+// old line comment removed
 struct passwd {
   char pw_name[32];    // user name
   char pw_passwd[32];  // password
@@ -358,11 +366,11 @@ struct passwd {
   char pw_dir[32];     // home directory
   char *pw_shell;      // shell            (ULIX: unused)
 };
-#line 23582 ""
+// old line comment removed
 void splitpath (const char *path, char *dirname, char *basename);
 char *basename (char *path);
 char *dirname  (char *path);
-#line 30499 ""
+// old line comment removed
 size_t strlen (const char *str);
 int    strcmp (const char *str1, const char *str2);
 int    strncmp (const char *str1, const char *str2, uint n);
@@ -370,67 +378,70 @@ char   *strncpy (char *dest, const char *src, size_t count);
 char   *strcpy  (char *dest, const char *src);
 int    atoi (char *s);
 int    atoi8 (char *s);
-#line 30604 ""
+// old line comment removed
 void *memcpy  (void *dest, const void *src, size_t count);
 void *memset  (void *dest, char val, size_t count);
 word *memsetw (word *dest, word val, size_t count);
-#line 30694 ""
+// old line comment removed
 int printf  (const char *format, ...);
 int sprintf (char *out, const char *format, ...);
-#line 2259 ""
+// old line comment removed
                                 
-#line 9223 ""
+// old line comment removed
 void *sbrk (int incr);
-#line 10988 ""
+// old line comment removed
 inline int syscall4 (int eax, int ebx, int ecx, int edx);
 inline int syscall3 (int eax, int ebx, int ecx);
 inline int syscall2 (int eax, int ebx);
 inline int syscall1 (int eax);
-#line 11628 ""
+// old line comment removed
 int fork ();
-#line 11804 ""
+// old line comment removed
 void exit (int exitcode);
-#line 11953 ""
+// old line comment removed
 int waitpid (int pid, int *status, int options);
-#line 12022 ""
+// old line comment removed
 inline void resign ();
-#line 12094 ""
+// old line comment removed
 int gettid ();
 int getpid ();
 int getppid ();
-#line 12683 ""
+// old line comment removed
+uint getpsinfo (int pid, TCB* tcb);
+uint setpsname (char *psname);
+// old line comment removed
 int execv (const char *path, char *const argv[]);
-#line 13974 ""
+// old line comment removed
 int pthread_create (pthread_t *thread, const pthread_attr_t *attr,
                     void *address, void *arg);
-#line 14047 ""
+// old line comment removed
 void pthread_exit ();
-#line 15097 ""
+// old line comment removed
 inline void idle ();
-#line 15768 ""
+// old line comment removed
 int lib_page_out (int pageno);
-#line 16312 ""
+// old line comment removed
 int get_free_frames ();
 void free_a_frame ();
-#line 17113 ""
+// old line comment removed
 void setterm (int vt);
-#line 17237 ""
+// old line comment removed
 void clrscr ();
 void get_xy (char *x, char *y);
 void set_xy (char x, char y);
-#line 17317 ""
+// old line comment removed
 void read_screen (char *buf);
 void write_screen (char *buf);
-#line 17336 ""
+// old line comment removed
 void scroll_up ();
 void scroll_down ();
-#line 19483 ""
+// old line comment removed
 int pthread_mutex_init    (pthread_mutex_t *mutex,
                            const pthread_mutexattr_t *attr);
 int pthread_mutex_lock    (pthread_mutex_t *mutex);
 int pthread_mutex_unlock  (pthread_mutex_t *mutex);
 int pthread_mutex_destroy (pthread_mutex_t *mutex);
-#line 22342 ""
+// old line comment removed
 int open       (const char *path, int oflag, ...);
 int stat       (const char *path, struct stat *buf);
 int close      (int fildes);
@@ -447,38 +458,38 @@ int link       (const char *path1, const char *path2);
 int unlink     (const char *path);
 int symlink    (const char *path1, const char *path2);
 int readlink   (char *path, char *buf, int bufsize);
-#line 22414 ""
+// old line comment removed
 int  ureadline (char *s, int maxlength, boolean echo);
 byte ureadchar ();
-#line 22579 ""
+// old line comment removed
 char *getcwd (char *buf, int size);
 int chdir (const char *path);
-#line 25546 ""
+// old line comment removed
 void diskfree (struct diskfree_query *query);
-#line 26571 ""
+// old line comment removed
 void sync ();
-#line 29479 ""
+// old line comment removed
 int kill (int pid, int signo);
 int raise (int signo);
 sighandler_t signal (int sig, sighandler_t func);
-#line 30079 ""
+// old line comment removed
 int setuid  (word uid);    // set user ID
 int setgid  (word gid);    // set group ID
 int seteuid (word euid);   // set effective user ID
 int setegid (word egid);   // set effective group ID
 int login   (word uid, char *pass);
-#line 30115 ""
+// old line comment removed
 int getpwnam_r (const char *name,   struct passwd *pwd, 
                 char *buffer, int bufsize, struct passwd **result);
 int getpwuid_r (word uid, struct passwd *pwd, 
                 char *buffer, int bufsize, struct passwd **result);                
-#line 30226 ""
+// old line comment removed
 word getuid  ();
 word geteuid ();
 word getgid  ();
 word getegid ();
-#line 30427 ""
+// old line comment removed
 int chown (const char *path, short owner, short group);
 int chmod (const char *path, short mode);
-#line 30735 ""
+// old line comment removed
 int ulixlib_printchar (byte c);
