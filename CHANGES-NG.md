@@ -1,4 +1,4 @@
-# Changes in Ulix-NG
+# Changes in Ulix-NG (version 0.14, December 2026)
 
 All changes were made in the literate document `ulix-book.nw` (code and explanations). Tested with gcc 13.1 (syntax check also with 14.2), binutils 2.40, nasm 2.16.01, qemu 9.2.2 (emulation and Hypervisor.framework) and VirtualBox 7.2.18. **Not tested:** KVM, VMware, real hardware.
 

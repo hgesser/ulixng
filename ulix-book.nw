@@ -2,7 +2,7 @@
 % document was tested with TeX Live 2025
 % compile with xelatex
 
-% ULIX v. 0.13, September 2015
+% ULIX v. 0.14, December 2026
 % 
 % Copyright (c) 2008-2015 Felix Freiling, University of Erlangen-Nürnberg, Germany
 % Copyright (c) 2011-2015 Hans-Georg Eßer, University of Erlangen-Nürnberg, Germany
@@ -423,7 +423,8 @@ Implementation \\
 of the \\[.5cm]
 \includegraphics[width=6cm]{pics/ULIX-Logo3.png}\\
 Operating System \\[1.5cm] 
- \quad \Large{Hans-Georg Eßer, {\felix Felix C.\ Freiling}%
+ \quad \Large{Hans-Georg Eßer, {\felix Felix C.\ Freiling}\\[1cm]
+ \large Second Edition (12/2026)%
 }}
 \label{part:ulixbook}
 
@@ -1692,7 +1693,7 @@ on the [[qemu]] PC emulator.
 
 We'll set the OS name and version now:
 <<macro definitions>>=
-#define UNAME "Ulix-i386 0.13"
+#define UNAME "Ulix-i386 0.14"
 #define BUILDDATE "SCRIPTBUILDDATE"
 @ %def UNAME BUILDDATE
 
@@ -1726,11 +1727,14 @@ v0.11  2014/04/23  Filesystem code is complete, buffer cache also used for
                    mutex_* functions.
 v0.12  2014/08/19  Code is complete for the first public release.
 v0.13  2015/09/02  Modified version (error fixes).
+v0.14  2026/12/28  Works with current versions of gcc, nasm and qemu and in
+                   virtual machines. Many error fixes (scheduler, hardware
+                   access, paging, signals, Minix filesystem).
 */
 @
 
 \noindent
-Welcome to \UlixI{} 0.13!
+Welcome to \UlixI{} 0.14!
 
 
 
@@ -1786,13 +1790,14 @@ book (Figure~\ref{img:ulixos-website}).
 This is the
 \vspace{3mm}%
 
-\centerline{\textbf{First Edition \quad (09/2015)}}
+\centerline{\textbf{Second Edition \quad (12/2026)}}
 \vspace{3mm}%
 
 \noindent
-of the book, so at the time of writing the website contained only the resources
-for this edition, but later editions may use different versions of the download
-files; so you should make sure that you access the right files.
+of the book. At the time of writing the website contained only the resources
+for the first edition (09/2015, \Ulix{} 0.13). The sources of this edition are
+available from the GitHub repository \url{https://github.com/hgesser/ulixng};
+so you should make sure that you access the right files.
 
 The two main files you find in the download area are the following:
 
@@ -1801,17 +1806,18 @@ The two main files you find in the download area are the following:
 \item Development system:\index{Ulix!development system} We provide a VirtualBox
 appliance which you can import in the VirtualBox virtualization software. It
 contains a Debian Linux\index{Linux} 6.0.1 installation with a simple desktop
-(Xfce) and all the development tools that you need for compiling the current
-\Ulix{} version (see Figure~\ref{img:ulix-devel}). The sources are included as
+(Xfce) and all the development tools that you need for compiling the first
+edition's \Ulix{} version (see Figure~\ref{img:ulix-devel}). The sources are included as
 well, and also a few feature-reduced versions of the \Ulix{} source code which
 you can extend when you work on the exercises. This virtual machine is the
 recommended development environment.
 
 \item The Noweb source file \path!ulix-book.nw! from which you can generate this
 book and the \Ulix{} kernel. We recommend this download if all you want to do is
-regenerate the PDF file of the book. For compiling the \Ulix{} kernel you should
-use the development system described above, because the source code depends on
-the right compiler version being installed.
+regenerate the PDF file of the book. The first edition's source code depends on
+the right compiler version being installed, so for compiling it you should use
+the development system described above. The current version can be compiled with
+the tools of a modern Linux or macOS system.
 
 \end{itemize}
 
@@ -1891,12 +1897,17 @@ RWTH Aachen and University of Mannheim. He started the \Ulix{} project during hi
 time in Mannheim where he gave lectures on operating system principles.\\
 
 \noindent
-\textbf{Hans-Georg Eßer} was a PhD student at the same chair; he studied
-computer science and mathematics at RWTH Aachen. He is the editor-in-chief of
-EasyLinux magazine (\url{http://www.easylinux.de/}) and has been teaching
-operating systems at several universities of applied sciences since 2006. The
-completion of this book (and the \Ulix{} implementation) was the major part of
-his PhD thesis.
+\textbf{Hans-Georg Eßer} is a professor of computer science at South Westfalia
+University of Applied Sciences, and he was a PhD student at Felix Freiling's
+chair in Erlangen. The completion of the first edition of this book (and the
+\Ulix{} implementation) was the major part of his PhD thesis.\\
+
+\noindent
+\textbf{Claude} is an AI model developed by Anthropic
+(\url{https://www.anthropic.com/}). It helped with the second edition: working on
+Hans-Georg Eßer's instructions, it adapted \Ulix{} and the build process to
+current tools and virtual machines, searched for and fixed errors in the code, and
+updated the corresponding passages of the book.
 
 
 

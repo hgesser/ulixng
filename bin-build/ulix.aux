@@ -1,723 +1,723 @@
 /* compiled from: . */
-/* ulix.c:953:OC */ extern void initialize_module (/* ??? */);
-/* ulix.c:955:OC */ extern uint irq_save (/* ??? */);
-/* ulix.c:956:NC */ extern void irq_restore (uint);
-/* ulix.c:957:OC */ extern void wait_for_interrupt (/* ??? */);
-/* ulix.c:959:NC */ extern void fill_gdt_entry (int, ulong, ulong, byte, byte);
-/* ulix.c:960:OC */ extern void gdt_flush (/* ??? */);
-/* ulix.c:962:NC */ extern unsigned int pageno_to_frameno (unsigned int);
-/* ulix.c:964:OC */ extern void *request_new_page (/* ??? */);
-/* ulix.c:965:NC */ extern void *request_new_pages (int);
-/* ulix.c:967:NC */ extern byte inportb (word);
-/* ulix.c:968:NC */ extern word inportw (word);
-/* ulix.c:969:NC */ extern void outportb (word, byte);
-/* ulix.c:970:NC */ extern void outportw (word, word);
-/* ulix.c:972:NC */ extern void fill_idt_entry (byte, long unsigned int, word, byte, byte);
-/* ulix.c:975:OC */ extern void irq0 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq1 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq2 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq3 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq4 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq5 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq6 (/* ??? */);
-/* ulix.c:975:OC */ extern void irq7 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq8 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq9 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq10 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq11 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq12 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq13 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq14 (/* ??? */);
-/* ulix.c:976:OC */ extern void irq15 (/* ??? */);
-/* ulix.c:978:NC */ static void set_irqmask (word);
-/* ulix.c:980:NC */ static void enable_interrupt (int);
-/* ulix.c:982:OC */ extern word get_irqmask (/* ??? */);
-/* ulix.c:984:NC */ extern void install_interrupt_handler (int, void (*) (context_t *));
-/* ulix.c:986:OC */ extern void idt_load (/* ??? */);
-/* ulix.c:989:OC */ extern void fault0 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault1 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault2 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault3 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault4 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault5 (/* ??? */);
-/* ulix.c:989:OC */ extern void fault6 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault7 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault8 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault9 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault10 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault11 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault12 (/* ??? */);
-/* ulix.c:990:OC */ extern void fault13 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault14 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault15 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault16 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault17 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault18 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault19 (/* ??? */);
-/* ulix.c:991:OC */ extern void fault20 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault21 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault22 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault23 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault24 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault25 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault26 (/* ??? */);
-/* ulix.c:992:OC */ extern void fault27 (/* ??? */);
-/* ulix.c:993:OC */ extern void fault28 (/* ??? */);
-/* ulix.c:993:OC */ extern void fault29 (/* ??? */);
-/* ulix.c:993:OC */ extern void fault30 (/* ??? */);
-/* ulix.c:993:OC */ extern void fault31 (/* ??? */);
-/* ulix.c:995:NC */ extern void fault_handler (context_t *);
-/* ulix.c:997:OC */ extern int get_free_address_space (/* ??? */);
-/* ulix.c:999:NC */ extern int create_new_address_space (int, int);
-/* ulix.c:1001:NC */ extern int as_map_page_to_frame (int, unsigned int, unsigned int);
-/* ulix.c:1003:NC */ extern void destroy_address_space (addr_space_id);
-/* ulix.c:1005:NC */ extern void add_to_kstack_delete_list (addr_space_id);
-/* ulix.c:1007:NC */ extern void activate_address_space (addr_space_id);
-/* ulix.c:1009:OC */ extern void list_address_spaces (/* ??? */);
-/* ulix.c:1011:NC */ extern unsigned int mmu_p (addr_space_id, unsigned int);
-/* ulix.c:1012:NC */ extern memaddress mmu (addr_space_id, memaddress);
-/* ulix.c:1014:NC */ extern void *u_sbrk (int);
-/* ulix.c:1016:NC */ extern void add (thread_id);
-/* ulix.c:1017:NC */ extern void block (blocked_queue *, int);
-/* ulix.c:1018:NC */ extern void deblock (thread_id, blocked_queue *);
-/* ulix.c:1019:NC */ extern void retire (thread_id);
-/* ulix.c:1021:NC */ extern void initialize_blocked_queue (blocked_queue *);
-/* ulix.c:1023:NC */ extern void add_to_ready_queue (thread_id);
-/* ulix.c:1024:NC */ extern void remove_from_ready_queue (thread_id);
-/* ulix.c:1026:NC */ extern void add_to_blocked_queue (thread_id, blocked_queue *);
-/* ulix.c:1027:NC */ extern void remove_from_blocked_queue (thread_id, blocked_queue *);
-/* ulix.c:1028:NC */ extern thread_id front_of_blocked_queue (blocked_queue);
-/* ulix.c:1030:NC */ extern int register_new_tcb (addr_space_id);
-/* ulix.c:1032:NC */ static void write_tss (int, word, void *);
-/* ulix.c:1034:OC */ extern void tss_flush (/* ??? */);
-/* ulix.c:1036:NC */ extern void cpu_usermode (memaddress, memaddress);
-/* ulix.c:1038:NC */ extern void install_syscall_handler (int, void *);
-/* ulix.c:1040:NC */ extern void syscall_sbrk (context_t *);
-/* ulix.c:1042:NC */ extern void syscall_get_errno (context_t *);
-/* ulix.c:1043:NC */ extern void syscall_set_errno (context_t *);
-/* ulix.c:1045:NC */ extern void syscall_fork (context_t *);
-/* ulix.c:1047:NC */ extern void syscall_exit (context_t *);
-/* ulix.c:1049:NC */ extern void syscall_waitpid (context_t *);
-/* ulix.c:1051:NC */ extern void syscall_resign (context_t *);
-/* ulix.c:1053:NC */ extern void syscall_gettid (context_t *);
-/* ulix.c:1054:NC */ extern void syscall_getpid (context_t *);
-/* ulix.c:1055:NC */ extern void syscall_getppid (context_t *);
-/* ulix.c:1057:NC */ extern void syscall_getpsinfo (context_t *);
-/* ulix.c:1059:NC */ extern void syscall_setpsname (context_t *);
-/* ulix.c:1061:NC */ extern void syscall_execv (context_t *);
-/* ulix.c:1063:NC */ extern void syscall_pthread_create (context_t *);
-/* ulix.c:1065:NC */ extern void syscall_idle (context_t *);
-/* ulix.c:1067:NC */ extern void syscall_page_out (context_t *);
-/* ulix.c:1069:NC */ extern void syscall_get_free_frames (context_t *);
-/* ulix.c:1070:NC */ extern void syscall_free_a_frame (context_t *);
-/* ulix.c:1072:NC */ extern void syscall_clrscr (context_t *);
-/* ulix.c:1073:NC */ extern void syscall_get_xy (context_t *);
-/* ulix.c:1074:NC */ extern void syscall_set_xy (context_t *);
-/* ulix.c:1076:NC */ extern void syscall_pthread_mutex_init (context_t *);
-/* ulix.c:1078:NC */ extern void syscall_pthread_mutex_lock (context_t *);
-/* ulix.c:1079:NC */ extern void syscall_pthread_mutex_trylock (context_t *);
-/* ulix.c:1080:NC */ extern void syscall_pthread_mutex_unlock (context_t *);
-/* ulix.c:1082:NC */ extern void syscall_pthread_mutex_destroy (context_t *);
-/* ulix.c:1084:NC */ extern void syscall_readchar (context_t *);
-/* ulix.c:1086:NC */ extern void syscall_open (context_t *);
-/* ulix.c:1087:NC */ extern void syscall_stat (context_t *);
-/* ulix.c:1088:NC */ extern void syscall_close (context_t *);
-/* ulix.c:1089:NC */ extern void syscall_read (context_t *);
-/* ulix.c:1090:NC */ extern void syscall_write (context_t *);
-/* ulix.c:1091:NC */ extern void syscall_lseek (context_t *);
-/* ulix.c:1092:NC */ extern void syscall_isatty (context_t *);
-/* ulix.c:1093:NC */ extern void syscall_mkdir (context_t *);
-/* ulix.c:1094:NC */ extern void syscall_rmdir (context_t *);
-/* ulix.c:1095:NC */ extern void syscall_getdent (context_t *);
-/* ulix.c:1096:NC */ extern void syscall_truncate (context_t *);
-/* ulix.c:1097:NC */ extern void syscall_ftruncate (context_t *);
-/* ulix.c:1098:NC */ extern void syscall_link (context_t *);
-/* ulix.c:1099:NC */ extern void syscall_unlink (context_t *);
-/* ulix.c:1100:NC */ extern void syscall_symlink (context_t *);
-/* ulix.c:1101:NC */ extern void syscall_readlink (context_t *);
-/* ulix.c:1103:NC */ extern void syscall_getcwd (context_t *);
-/* ulix.c:1104:NC */ extern void syscall_chdir (context_t *);
-/* ulix.c:1106:NC */ extern void syscall_diskfree (context_t *);
-/* ulix.c:1108:NC */ extern void syscall_sync (context_t *);
-/* ulix.c:1110:NC */ extern void syscall_kill (context_t *);
-/* ulix.c:1112:NC */ extern void syscall_signal (context_t *);
-/* ulix.c:1114:NC */ extern void syscall_sigreturn (context_t *);
-/* ulix.c:1116:NC */ extern void syscall_setuid (context_t *);
-/* ulix.c:1117:NC */ extern void syscall_setgid (context_t *);
-/* ulix.c:1118:NC */ extern void syscall_seteuid (context_t *);
-/* ulix.c:1119:NC */ extern void syscall_setegid (context_t *);
-/* ulix.c:1120:NC */ extern void syscall_login (context_t *);
-/* ulix.c:1122:NC */ extern void syscall_query_ids (context_t *);
-/* ulix.c:1124:NC */ extern void syscall_chown (context_t *);
-/* ulix.c:1125:NC */ extern void syscall_chmod (context_t *);
-/* ulix.c:1127:NC */ extern void syscall_print_inode (context_t *);
-/* ulix.c:1129:OC */ extern void syscallh (/* ??? */);
-/* ulix.c:1131:OC */ extern int get_errno (/* ??? */);
-/* ulix.c:1132:NC */ extern void set_errno (int);
-/* ulix.c:1134:NC */ extern int u_fork (context_t *);
-/* ulix.c:1136:NC */ extern void wake_waiting_parent_process (int);
-/* ulix.c:1138:NC */ extern int u_execv (char *, char *const *, memaddress *);
-/* ulix.c:1140:NC */ extern int u_pthread_create (pthread_t *, const pthread_attr_t *, memaddress, void *);
-/* ulix.c:1143:NC */ extern void syscall_pthread_exit (context_t *);
-/* ulix.c:1145:NC */ extern void scheduler (context_t *, int);
-/* ulix.c:1147:NC */ extern void context_switch (memaddress *, memaddress, memaddress);
-/* ulix.c:1148:OC */ extern void start_new_task (/* ??? */);
-/* ulix.c:1150:NC */ extern memaddress prepare_kernel_stack (memaddress, context_t *);
-/* ulix.c:1152:NC */ extern void page_fault_handler (context_t *);
-/* ulix.c:1154:NC */ extern int write_swap_page (int, int, int);
-/* ulix.c:1155:NC */ extern int read_swap_page (int, int, int);
-/* ulix.c:1157:NC */ extern int page_out (int, int);
-/* ulix.c:1158:NC */ extern int page_in (int, int);
-/* ulix.c:1160:NC */ extern new_page_desc *get_page_desc (int, int);
-/* ulix.c:1162:NC */ extern int hash (int, int);
-/* ulix.c:1164:NF */ extern int hash (int val, int maxval); /* (val, maxval) int val; int maxval; */
-/* ulix.c:1169:NC */ extern void keyboard_handler (context_t *);
-/* ulix.c:1171:OC */ extern void keyboard_install (/* ??? */);
-/* ulix.c:1173:NC */ extern void kgetch (char *);
-/* ulix.c:1174:NC */ extern void kreadline (char *, int);
-/* ulix.c:1176:NC */ extern int vt_activate (int);
-/* ulix.c:1178:OC */ extern void vt_move_cursor (/* ??? */);
-/* ulix.c:1180:OC */ extern void vt_clrscr (/* ??? */);
-/* ulix.c:1181:NC */ extern void vt_get_xy (char *, char *);
-/* ulix.c:1182:NC */ extern void vt_set_xy (char, char);
-/* ulix.c:1184:NC */ extern void read_write_screen (char *, boolean);
-/* ulix.c:1185:NC */ extern void read_screen (char *);
-/* ulix.c:1186:NC */ extern void write_screen (char *);
-/* ulix.c:1188:NC */ extern void vt_scroll_mem (word *, word *);
-/* ulix.c:1189:OC */ extern void vt_save_screen (/* ??? */);
-/* ulix.c:1191:NC */ extern void kputch (byte);
-/* ulix.c:1192:NC */ extern void kputs (char *);
-/* ulix.c:1194:NC */ extern void uartputc (int);
-/* ulix.c:1196:NC */ extern void set_statusline (char *);
-/* ulix.c:1197:NC */ extern void _set_statusline (char *, int);
-/* ulix.c:1199:NC */ extern void timer_phase (int);
-/* ulix.c:1201:NC */ extern ulong unixtime (int, int, int, int, int, int);
-/* ulix.c:1202:NC */ extern void rev_unixtime (ulong, short int *, char *, char *, char *, char *, char *);
-/* ulix.c:1205:NC */ extern void timer_handler (context_t *);
-/* ulix.c:1207:NC */ extern void uart2putc (int);
-/* ulix.c:1209:NC */ extern kl_semaphore_id get_new_semaphore (int);
-/* ulix.c:1210:NC */ extern void release_semaphore (kl_semaphore_id);
-/* ulix.c:1212:NC */ extern void wait_semaphore (kl_semaphore_id);
-/* ulix.c:1213:NC */ extern void signal_semaphore (kl_semaphore_id);
-/* ulix.c:1215:NC */ extern void mutex_lock (lock);
-/* ulix.c:1216:NC */ extern boolean mutex_try_lock (lock);
-/* ulix.c:1217:NC */ extern void mutex_unlock (lock);
-/* ulix.c:1219:NC */ extern lock get_new_lock (char *);
-/* ulix.c:1220:NC */ extern void release_lock (lock);
-/* ulix.c:1222:NC */ extern int u_pthread_mutex_init (pthread_mutex_t *, const pthread_mutexattr_t *);
-/* ulix.c:1225:NC */ extern int u_pthread_mutex_lock (pthread_mutex_t *);
-/* ulix.c:1226:NC */ extern int u_pthread_mutex_trylock (pthread_mutex_t *);
-/* ulix.c:1227:NC */ extern int u_pthread_mutex_unlock (pthread_mutex_t *);
-/* ulix.c:1229:NC */ extern int u_pthread_mutex_destroy (pthread_mutex_t *);
-/* ulix.c:1231:OC */ extern void print_mount_table (/* ??? */);
-/* ulix.c:1233:NC */ extern int get_dev_and_path (char *, short int *, short int *, char *);
-/* ulix.c:1235:NC */ extern int string_starts_with (char *, char *);
-/* ulix.c:1236:NC */ extern void split_mountpoint (char *, char *, char *);
-/* ulix.c:1238:NC */ extern int u_open (char *, int, int);
-/* ulix.c:1240:NC */ extern void relpath_to_abspath (const char *, char *);
-/* ulix.c:1242:NC */ extern int u_read (int, void *, int);
-/* ulix.c:1243:NC */ extern int u_write (int, void *, int);
-/* ulix.c:1244:NC */ extern int u_close (int);
-/* ulix.c:1245:NC */ extern int u_lseek (int, int, int);
-/* ulix.c:1246:NC */ extern int u_unlink (const char *);
-/* ulix.c:1247:NC */ extern int u_link (const char *, const char *);
-/* ulix.c:1248:NC */ extern int u_symlink (const char *, const char *);
-/* ulix.c:1249:NC */ extern int u_truncate (const char *, int);
-/* ulix.c:1250:NC */ extern int u_ftruncate (int, int);
-/* ulix.c:1251:NC */ extern int u_readlink (char *, char *, size_t);
-/* ulix.c:1253:NC */ extern boolean u_isatty (int);
-/* ulix.c:1255:NC */ extern int u_stat (const char *, struct stat *);
-/* ulix.c:1257:NC */ extern int u_mkdir (const char *, int);
-/* ulix.c:1258:NC */ extern int u_rmdir (const char *);
-/* ulix.c:1260:NC */ extern int u_getdent (const char *, int, struct dir_entry *);
-/* ulix.c:1262:NC */ extern int gfd2pfd (int);
-/* ulix.c:1263:NC */ extern int pfd2gfd (int);
-/* ulix.c:1265:NC */ extern int u_reopen (int);
-/* ulix.c:1267:NC */ extern char *u_getcwd (char *, int);
-/* ulix.c:1268:NC */ extern int u_chdir (const char *);
-/* ulix.c:1270:NC */ extern int mx_query_superblock (int, char);
-/* ulix.c:1272:NC */ extern int findZeroBitAndSet (byte *, int);
-/* ulix.c:1274:NC */ extern int mx_read_inode (int, int, struct minix2_inode *);
-/* ulix.c:1275:NC */ extern int mx_write_inode (int, int, struct minix2_inode *);
-/* ulix.c:1277:NC */ extern int mx_read_write_inode (int, int, struct minix2_inode *, int);
-/* ulix.c:1280:NC */ extern int mx_read_dir_entry (int, int, int, struct minix_dir_entry *);
-/* ulix.c:1282:NC */ extern int mx_write_dir_entry (int, int, int, struct minix_dir_entry *);
-/* ulix.c:1285:NC */ extern void mx_write_link (int, int, const char *);
-/* ulix.c:1287:NC */ extern int mx_increase_link_count (int, int);
-/* ulix.c:1289:NC */ extern int mx_pathname_to_ino (int, const char *);
-/* ulix.c:1291:OC */ extern int mx_get_free_inodes_entry (/* ??? */);
-/* ulix.c:1292:OC */ extern int mx_get_free_status_entry (/* ??? */);
-/* ulix.c:1294:NC */ extern int mx_open (int, const char *, int);
-/* ulix.c:1296:NC */ extern int mx_close (int);
-/* ulix.c:1298:NC */ extern int mx_reopen (int);
-/* ulix.c:1300:NC */ extern int mx_lseek (int, int, int);
-/* ulix.c:1302:NC */ extern int mx_read (int, void *, int);
-/* ulix.c:1304:NC */ extern int fileblocktozone (int, int, struct int_minix2_inode *);
-/* ulix.c:1306:NC */ extern int mx_write (int, void *, int);
-/* ulix.c:1308:NC */ extern int mx_create_new_zone (int, int, struct int_minix2_inode *);
-/* ulix.c:1310:NC */ extern int mx_creat_empty_file (int, const char *, int);
-/* ulix.c:1312:NC */ extern boolean mx_file_exists (int, const char *);
-/* ulix.c:1313:NC */ extern boolean mx_file_is_directory (int, const char *);
-/* ulix.c:1314:NC */ extern int mx_link (int, const char *, const char *);
-/* ulix.c:1316:NC */ extern int mx_unlink (int, const char *);
-/* ulix.c:1318:NC */ extern int mx_symlink (int, char *, char *);
-/* ulix.c:1320:NC */ extern int mx_ftruncate (int, int);
-/* ulix.c:1322:NC */ extern void mx_clear_zone_entry (int, int, struct int_minix2_inode *);
-/* ulix.c:1324:NC */ extern int mx_mkdir (int, const char *, int);
-/* ulix.c:1326:NC */ extern int mx_rmdir (int, const char *, const char *);
-/* ulix.c:1328:NC */ extern boolean mx_directory_is_empty (int, const char *);
-/* ulix.c:1330:NC */ extern int mx_stat (int, const char *, struct stat *);
-/* ulix.c:1332:NC */ extern int mx_getdent (int, const char *, int, struct dir_entry *);
-/* ulix.c:1334:NC */ extern void mx_diskfree (struct diskfree_query *);
-/* ulix.c:1336:NC */ extern int dev_open (const char *, int);
-/* ulix.c:1338:NC */ extern int dev_close (int);
-/* ulix.c:1340:NC */ extern int dev_read (int, char *, int);
-/* ulix.c:1341:NC */ extern int dev_write (int, char *, int);
-/* ulix.c:1342:NC */ extern int dev_lseek (int, int, int);
-/* ulix.c:1344:NC */ extern long int dev_size (int);
-/* ulix.c:1346:NC */ extern int dev_stat (const char *, struct stat *);
-/* ulix.c:1347:NC */ extern int dev_getdent (const char *, int, struct dir_entry *);
-/* ulix.c:1349:NC */ extern void readblock (int, int, char *);
-/* ulix.c:1350:NC */ extern void writeblock (int, int, char *);
-/* ulix.c:1352:NC */ extern word makedev (byte, byte);
-/* ulix.c:1353:NC */ extern byte devmajor (word);
-/* ulix.c:1354:NC */ extern byte devminor (word);
-/* ulix.c:1356:NC */ extern int buffer_write (int, int, char *, char);
-/* ulix.c:1357:NC */ extern int buffer_read (int, int, char *);
-/* ulix.c:1358:NC */ extern boolean buffer_contains (int, int);
-/* ulix.c:1360:NC */ extern void buffer_sync (boolean);
-/* ulix.c:1362:NC */ extern void readblock_nb_serial (int, char *);
-/* ulix.c:1363:NC */ extern void writeblock_nb_serial (int, char *);
-/* ulix.c:1365:OC */ extern int serial_disk_blocking_rw (/* ??? */);
-/* ulix.c:1367:NC */ extern void readblock_serial (int, char *);
-/* ulix.c:1368:NC */ extern void writeblock_serial (int, char *);
-/* ulix.c:1370:NC */ static void repeat_inportsl (int, void *, int);
-/* ulix.c:1372:NC */ static void repeat_outportsl (int, void *, int);
-/* ulix.c:1374:NC */ extern void readblock_hd (int, int, char *);
-/* ulix.c:1375:NC */ extern void writeblock_hd (int, int, char *);
-/* ulix.c:1377:NC */ extern void ide_handler (context_t *);
-/* ulix.c:1379:OC */ extern void ide_delay (/* ??? */);
-/* ulix.c:1380:NC */ extern int idewait (int);
-/* ulix.c:1381:OC */ extern int idewait_data (/* ??? */);
-/* ulix.c:1383:NC */ extern void fdc_out (byte);
-/* ulix.c:1384:OC */ extern int fdc_getresults (/* ??? */);
-/* ulix.c:1386:NC */ extern void outb_delay (word, byte);
-/* ulix.c:1387:NC */ extern byte inb_delay (word);
-/* ulix.c:1389:NC */ extern void udelay (int);
-/* ulix.c:1390:NC */ extern void sleep_ticks (uint);
-/* ulix.c:1392:NC */ extern int fdc_command (int, int, int, int);
-/* ulix.c:1394:OC */ extern void fdc_mode (/* ??? */);
-/* ulix.c:1396:OC */ extern void fdc_sleep (/* ??? */);
-/* ulix.c:1398:OC */ extern void fdc_wakeup (/* ??? */);
-/* ulix.c:1400:OC */ extern void fdc_timer (/* ??? */);
-/* ulix.c:1402:OC */ extern int wait_fdc_interrupt (/* ??? */);
-/* ulix.c:1404:OC */ extern int fdc_seek (/* ??? */);
-/* ulix.c:1406:NC */ extern int fdc_read_sector (int, int, char *);
-/* ulix.c:1407:NC */ extern int fdc_write_sector (int, int, char *);
-/* ulix.c:1409:NC */ extern void readblock_fd (int, int, char *);
-/* ulix.c:1410:NC */ extern void writeblock_fd (int, int, char *);
-/* ulix.c:1412:OC */ extern void fdc_reset (/* ??? */);
-/* ulix.c:1413:OC */ extern int fdc_recalibrate (/* ??? */);
-/* ulix.c:1415:OC */ extern void fdc_init (/* ??? */);
-/* ulix.c:1417:NC */ extern int fdc_map_type (int);
-/* ulix.c:1419:NC */ extern int u_kill (int, int);
-/* ulix.c:1421:NC */ extern sighandler_t u_signal (int, sighandler_t);
-/* ulix.c:1423:NC */ extern boolean fileexists (char *);
-/* ulix.c:1425:NC */ extern boolean check_access (char *, word, word, word);
-/* ulix.c:1427:NC */ extern boolean check_perms (short int, word, word);
-/* ulix.c:1429:NC */ extern int u_setuid (word);
-/* ulix.c:1430:NC */ extern int u_setgid (word);
-/* ulix.c:1431:NC */ extern int u_seteuid (word);
-/* ulix.c:1432:NC */ extern int u_setegid (word);
-/* ulix.c:1433:NC */ extern int u_login (word, char *);
-/* ulix.c:1435:NC */ extern int u_chown (const char *, short int, short int);
-/* ulix.c:1436:NC */ extern int u_chmod (const char *, word);
-/* ulix.c:1438:NC */ extern int mx_chown (int, const char *, short int, short int);
-/* ulix.c:1439:NC */ extern int mx_chmod (int, const char *, word);
-/* ulix.c:1441:NC */ extern int mx_chinode (int, const char *, short int, short int, short int);
-/* ulix.c:1444:NC */ extern int debug_printf (const char *, ...);
-/* ulix.c:1446:OC */ extern void kernel_shell (/* ??? */);
-/* ulix.c:1448:NC */ extern void printbitsandhex (uint);
-/* ulix.c:1450:NC */ extern void hexdump (uint, uint);
-/* ulix.c:1452:OC */ extern void ksh_print_page_table (/* ??? */);
-/* ulix.c:1456:NC */ extern void splitpath (const char *, char *, char *);
-/* ulix.c:1457:NC */ extern char *basename (char *);
-/* ulix.c:1458:NC */ extern char *dirname (char *);
-/* ulix.c:1460:NC */ extern size_t strlen (const char *);
-/* ulix.c:1461:NC */ extern int strcmp (const char *, const char *);
-/* ulix.c:1462:NC */ extern int strncmp (const char *, const char *, uint);
-/* ulix.c:1463:NC */ extern char *strncpy (char *, const char *, size_t);
-/* ulix.c:1464:NC */ extern char *strcpy (char *, const char *);
-/* ulix.c:1465:NC */ extern int atoi (char *);
-/* ulix.c:1466:NC */ extern int atoi8 (char *);
-/* ulix.c:1468:NC */ extern void *memcpy (void *, const void *, size_t);
-/* ulix.c:1469:NC */ extern void *memset (void *, char, size_t);
-/* ulix.c:1470:NC */ extern word *memsetw (word *, word, size_t);
-/* ulix.c:1472:NC */ extern int printf (const char *, ...);
-/* ulix.c:1473:NC */ extern int sprintf (char *, const char *, ...);
-/* ulix.c:1771:OF */ extern uint irq_save (void); /* () */
-/* ulix.c:1777:NF */ extern void irq_restore (uint eflags); /* (eflags) uint eflags; */
-/* ulix.c:1781:OF */ extern void wait_for_interrupt (void); /* () */
-/* ulix.c:1785:NF */ extern memaddress page_desc_2_frame_address (page_desc pd); /* (pd) page_desc pd; */
-/* ulix.c:1792:NF */ extern page_desc *fill_page_desc (page_desc *pd, unsigned int present, unsigned int writeable, unsigned int user_accessible, unsigned int dirty, memaddress frame_addr); /* (pd, present, writeable, user_accessible, dirty, frame_addr) page_desc *pd; unsigned int present; unsigned int writeable; unsigned int user_accessible; unsigned int dirty; memaddress frame_addr; */
-/* ulix.c:1806:NF */ extern memaddress page_table_desc_2_frame_address (page_table_desc ptd); /* (ptd) page_table_desc ptd; */
-/* ulix.c:1811:NF */ extern page_table_desc *fill_page_table_desc (page_table_desc *ptd, unsigned int present, unsigned int writeable, unsigned int user_accessible, memaddress frame_addr); /* (ptd, present, writeable, user_accessible, frame_addr) page_table_desc *ptd; unsigned int present; unsigned int writeable; unsigned int user_accessible; memaddress frame_addr; */
-/* ulix.c:1824:NF */ extern void fill_gdt_entry (int num, ulong base, ulong limit, byte access, byte gran); /* (num, base, limit, access, gran) int num; ulong base; ulong limit; byte access; byte gran; */
-/* ulix.c:1839:NF */ static void set_frame (memaddress frame_addr); /* (frame_addr) memaddress frame_addr; */
-/* ulix.c:1846:NF */ static void clear_frame (memaddress frame_addr); /* (frame_addr) memaddress frame_addr; */
-/* ulix.c:1853:NF */ static boolean test_frame (unsigned int frame); /* (frame) unsigned int frame; */
-/* ulix.c:1860:NF */ extern unsigned int pageno_to_frameno (unsigned int pageno); /* (pageno) unsigned int pageno; */
-/* ulix.c:1877:OF */ extern int request_new_frame (void); /* () */
-/* ulix.c:1977:NF */ extern void release_frame (int frame); /* (frame) int frame; */
-/* ulix.c:1985:OF */ extern void *request_new_page (void); /* () */
-/* ulix.c:1987:NF */ extern void *request_new_pages (int number_of_pages); /* (number_of_pages) int number_of_pages; */
-/* ulix.c:2061:NF */ extern void release_page (unsigned int pageno); /* (pageno) unsigned int pageno; */
-/* ulix.c:2085:NF */ extern void release_page_range (unsigned int start_pageno, unsigned int end_pageno); /* (start_pageno, end_pageno) unsigned int start_pageno; unsigned int end_pageno; */
-/* ulix.c:2089:NF */ extern byte inportb (word port); /* (port) word port; */
-/* ulix.c:2094:NF */ extern word inportw (word port); /* (port) word port; */
-/* ulix.c:2099:NF */ extern void outportb (word port, byte data); /* (port, data) word port; byte data; */
-/* ulix.c:2103:NF */ extern void outportw (word port, word data); /* (port, data) word port; word data; */
-/* ulix.c:2107:NF */ extern void fill_idt_entry (byte num, long unsigned int address, word gdtsel, byte flags, byte type); /* (num, address, gdtsel, flags, type) byte num; long unsigned int address; word gdtsel; byte flags; byte type; */
-/* ulix.c:2119:NF */ static void set_irqmask (word mask); /* (mask) word mask; */
-/* ulix.c:2124:OF */ extern word get_irqmask (void); /* () */
-/* ulix.c:2129:NF */ static void enable_interrupt (int number); /* (number) int number; */
-/* ulix.c:2136:NF */ extern void irq_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2165:NF */ extern void install_interrupt_handler (int irq, void (*handler) (context_t *)); /* (irq, handler) int irq; void (*handler)(); */
-/* ulix.c:2170:NF */ extern void fault_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2215:OF */ extern int get_free_address_space (void); /* () */
-/* ulix.c:2222:NF */ extern int create_new_address_space (int initial_ram, int initial_stack); /* (initial_ram, initial_stack) int initial_ram; int initial_stack; */
-/* ulix.c:2284:NF */ extern int as_map_page_to_frame (int as, unsigned int pageno, unsigned int frameno); /* (as, pageno, frameno) int as; unsigned int pageno; unsigned int frameno; */
-/* ulix.c:2315:NF */ extern void destroy_address_space (addr_space_id id); /* (id) addr_space_id id; */
-/* ulix.c:2358:NF */ extern void add_to_kstack_delete_list (addr_space_id id); /* (id) addr_space_id id; */
-/* ulix.c:2379:NF */ extern void activate_address_space (addr_space_id id); /* (id) addr_space_id id; */
-/* ulix.c:2388:NF */ extern void list_address_space (addr_space_id id); /* (id) addr_space_id id; */
-/* ulix.c:2398:OF */ extern void list_address_spaces (void); /* () */
-/* ulix.c:2407:NF */ extern unsigned int mmu_p (addr_space_id id, unsigned int pageno); /* (id, pageno) addr_space_id id; unsigned int pageno; */
-/* ulix.c:2423:NF */ extern memaddress mmu (addr_space_id id, memaddress vaddress); /* (id, vaddress) addr_space_id id; memaddress vaddress; */
-/* ulix.c:2431:NF */ extern void *u_sbrk (int incr); /* (incr) int incr; */
-/* ulix.c:2446:NF */ extern void initialize_blocked_queue (blocked_queue *q); /* (q) blocked_queue *q; */
-/* ulix.c:2451:NF */ extern void add_to_ready_queue (thread_id t); /* (t) thread_id t; */
-/* ulix.c:2468:NF */ extern void remove_from_ready_queue (thread_id t); /* (t) thread_id t; */
-/* ulix.c:2483:NF */ extern thread_id front_of_blocked_queue (blocked_queue bq); /* (bq) blocked_queue bq; */
-/* ulix.c:2487:NF */ extern void add_to_blocked_queue (thread_id t, blocked_queue *bq); /* (t, bq) thread_id t; blocked_queue *bq; */
-/* ulix.c:2507:NF */ extern void remove_from_blocked_queue (thread_id t, blocked_queue *bq); /* (t, bq) thread_id t; blocked_queue *bq; */
-/* ulix.c:2530:NF */ extern void add (thread_id t); /* (t) thread_id t; */
-/* ulix.c:2534:NF */ extern void retire (thread_id t); /* (t) thread_id t; */
-/* ulix.c:2538:NF */ extern void deblock (thread_id t, blocked_queue *q); /* (t, q) thread_id t; blocked_queue *q; */
-/* ulix.c:2552:NF */ extern void block (blocked_queue *q, int new_state); /* (q, new_state) blocked_queue *q; int new_state; */
-/* ulix.c:2569:NF */ extern int register_new_tcb (addr_space_id as_id); /* (as_id) addr_space_id as_id; */
-/* ulix.c:2600:NF */ extern void start_program_from_disk (char *progname); /* (progname) char *progname; */
-/* ulix.c:2660:NF */ static void write_tss (int num, word ss0, void *esp0); /* (num, ss0, esp0) int num; word ss0; void *esp0; */
-/* ulix.c:2669:NF */ extern void install_syscall_handler (int syscallno, void *syscall_handler); /* (syscallno, syscall_handler) int syscallno; void *syscall_handler; */
-/* ulix.c:2674:NF */ extern void syscall_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2700:NF */ extern void syscall_sbrk (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2705:NF */ extern void syscall_get_errno (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2706:NF */ extern void syscall_set_errno (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2708:NF */ extern void syscall_fork (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2710:NF */ extern void syscall_exit (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2751:NF */ extern void syscall_waitpid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2798:NF */ extern void syscall_resign (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2810:NF */ extern void syscall_gettid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2811:NF */ extern void syscall_getpid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2812:NF */ extern void syscall_getppid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2814:NF */ extern void syscall_getpsinfo (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2833:NF */ extern void syscall_setpsname (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2837:NF */ extern void syscall_execv (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2862:NF */ extern void syscall_pthread_create (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2871:NF */ extern void syscall_idle (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2891:NF */ extern void syscall_page_out (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2896:NF */ extern void syscall_get_free_frames (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2902:NF */ extern void syscall_free_a_frame (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2972:NF */ extern void syscall_clrscr (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2977:NF */ extern void syscall_get_xy (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2983:NF */ extern void syscall_set_xy (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2989:NF */ extern void syscall_read_screen (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2994:NF */ extern void syscall_write_screen (context_t *r); /* (r) context_t *r; */
-/* ulix.c:2999:NF */ extern void syscall_pthread_mutex_init (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3006:NF */ extern void syscall_pthread_mutex_lock (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3011:NF */ extern void syscall_pthread_mutex_trylock (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3016:NF */ extern void syscall_pthread_mutex_unlock (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3021:NF */ extern void syscall_pthread_mutex_destroy (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3026:NF */ extern void syscall_readchar (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3065:NF */ extern void syscall_open (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3068:NF */ extern void syscall_stat (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3071:NF */ extern void syscall_getdent (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3075:NF */ extern void syscall_close (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3083:NF */ extern void syscall_read (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3087:NF */ extern void syscall_write (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3090:NF */ extern void syscall_lseek (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3094:NF */ extern void syscall_isatty (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3098:NF */ extern void syscall_mkdir (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3102:NF */ extern void syscall_rmdir (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3106:NF */ extern void syscall_truncate (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3110:NF */ extern void syscall_ftruncate (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3114:NF */ extern void syscall_link (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3119:NF */ extern void syscall_unlink (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3124:NF */ extern void syscall_symlink (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3129:NF */ extern void syscall_readlink (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3136:NF */ extern void syscall_getcwd (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3142:NF */ extern void syscall_chdir (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3147:NF */ extern void syscall_diskfree (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3152:NF */ extern void syscall_sync (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3157:NF */ extern void syscall_kill (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3193:NF */ extern void syscall_signal (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3204:NF */ extern void syscall_sigreturn (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3216:NF */ extern void syscall_setuid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3221:NF */ extern void syscall_setgid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3226:NF */ extern void syscall_seteuid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3231:NF */ extern void syscall_setegid (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3236:NF */ extern void syscall_login (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3241:NF */ extern void syscall_query_ids (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3252:NF */ extern void syscall_chown (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3257:NF */ extern void syscall_chmod (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3262:NF */ extern void syscall_print_inode (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3275:OF */ extern int get_errno (void); /* () */
-/* ulix.c:3280:NF */ extern void set_errno (int err); /* (err) int err; */
-/* ulix.c:3285:NF */ extern int u_fork (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3399:NF */ extern void wake_waiting_parent_process (int pid); /* (pid) int pid; */
-/* ulix.c:3417:NF */ extern int u_execv (char *filename, char *const *argv, memaddress *newstack); /* (filename, argv, newstack) char *filename; char *const *argv; memaddress *newstack; */
-/* ulix.c:3506:NF */ extern int u_pthread_create (pthread_t *thread, const pthread_attr_t *attr, memaddress start_address, void *arg); /* (thread, attr, start_address, arg) pthread_t *thread; const pthread_attr_t *attr; memaddress start_address; void *arg; */
-/* ulix.c:3574:NF */ extern void syscall_pthread_exit (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3603:NF */ extern void scheduler (context_t *r, int source); /* (r, source) context_t *r; int source; */
-/* ulix.c:3801:NF */ extern memaddress prepare_kernel_stack (memaddress top, context_t *context); /* (top, context) memaddress top; context_t *context; */
-/* ulix.c:3812:NF */ extern void page_fault_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:3901:NF */ extern int write_swap_page (int as, int pageno, int frameno); /* (as, pageno, frameno) int as; int pageno; int frameno; */
-/* ulix.c:3937:NF */ extern int read_swap_page (int as, int pageno, int frameno); /* (as, pageno, frameno) int as; int pageno; int frameno; */
-/* ulix.c:3955:NF */ extern new_page_desc *get_page_desc (int as, int pageno); /* (as, pageno) int as; int pageno; */
-/* ulix.c:3964:NF */ extern int page_out (int as, int pageno); /* (as, pageno) int as; int pageno; */
-/* ulix.c:3992:NF */ extern int page_in (int as, int pageno); /* (as, pageno) int as; int pageno; */
-/* ulix.c:4013:NF */ extern void keyboard_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:4132:OF */ extern void keyboard_install (void); /* () */
-/* ulix.c:4137:NF */ extern void kgetch (char *c); /* (c) char *c; */
-/* ulix.c:4156:NF */ extern void kreadline (char *s, int maxlength); /* (s, maxlength) char *s; int maxlength; */
-/* ulix.c:4179:NF */ extern int vt_activate (int new_vt); /* (new_vt) int new_vt; */
-/* ulix.c:4192:OF */ extern void vt_move_cursor (void); /* () */
-/* ulix.c:4202:NF */ extern void syscall_setterm (context_t *r); /* (r) context_t *r; */
-/* ulix.c:4211:OF */ extern void vt_clrscr (void); /* () */
-/* ulix.c:4234:NF */ extern void vt_get_xy (char *x, char *y); /* (x, y) char *x; char *y; */
-/* ulix.c:4240:NF */ extern void vt_set_xy (char x, char y); /* (x, y) char x; char y; */
-/* ulix.c:4252:NF */ extern void read_write_screen (char *buf, boolean read_flag); /* (buf, read_flag) char *buf; boolean read_flag; */
-/* ulix.c:4267:NF */ extern void read_screen (char *buf); /* (buf) char *buf; */
-/* ulix.c:4268:NF */ extern void write_screen (char *buf); /* (buf) char *buf; */
-/* ulix.c:4270:NF */ extern void vt_scroll_mem (word *address, word *screen); /* (address, screen) word *address; word *screen; */
-/* ulix.c:4281:OF */ extern void vt_save_screen (void); /* () */
-/* ulix.c:4286:OF */ extern void vt_scroll (void); /* () */
-/* ulix.c:4301:NF */ extern void kputch (byte c); /* (c) byte c; */
-/* ulix.c:4357:NF */ extern void kputs (char *text); /* (text) char *text; */
-/* ulix.c:4362:NF */ extern void uartputc (int c); /* (c) int c; */
-/* ulix.c:4370:NF */ extern void set_statusline (char *text); /* (text) char *text; */
-/* ulix.c:4372:NF */ extern void _set_statusline (char *text, int offset); /* (text, offset) char *text; int offset; */
-/* ulix.c:4381:NF */ extern void timer_phase (int hz); /* (hz) int hz; */
-/* ulix.c:4389:NF */ extern ulong unixtime (int year, int month, int day, int hour, int minute, int second); /* (year, month, day, hour, minute, second) int year; int month; int day; int hour; int minute; int second; */
-/* ulix.c:4405:NF */ extern short int yearlength (short int year); /* (year) short int year; */
-/* ulix.c:4411:NF */ extern void rev_unixtime (ulong utime, short int *year, char *month, char *day, char *hour, char *minute, char *second); /* (utime, year, month, day, hour, minute, second) ulong utime; short int *year; char *month; char *day; char *hour; char *minute; char *second; */
-/* ulix.c:4446:NF */ extern void timer_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:4550:NF */ extern void uartinit (int serport); /* (serport) int serport; */
-/* ulix.c:4578:NF */ extern void uart2putc (int c); /* (c) int c; */
-/* ulix.c:4586:NF */ extern void wait_semaphore (kl_semaphore_id sid); /* (sid) kl_semaphore_id sid; */
-/* ulix.c:4614:NF */ extern void signal_semaphore (kl_semaphore_id sid); /* (sid) kl_semaphore_id sid; */
-/* ulix.c:4638:NF */ extern kl_semaphore_id get_new_semaphore (int k); /* (k) int k; */
-/* ulix.c:4651:NF */ extern void release_semaphore (kl_semaphore_id s); /* (s) kl_semaphore_id s; */
-/* ulix.c:4660:NF */ extern void mutex_lock (lock lockvar); /* (lockvar) lock lockvar; */
-/* ulix.c:4690:NF */ extern boolean mutex_try_lock (lock lockvar); /* (lockvar) lock lockvar; */
-/* ulix.c:4709:NF */ extern void mutex_unlock (lock lockvar); /* (lockvar) lock lockvar; */
-/* ulix.c:4733:NF */ extern lock get_new_lock (char *name); /* (name) char *name; */
-/* ulix.c:4748:NF */ extern void release_lock (lock l); /* (l) lock l; */
-/* ulix.c:4761:NF */ extern int u_pthread_mutex_init (pthread_mutex_t *mutex, const pthread_mutexattr_t *attr); /* (mutex, attr) pthread_mutex_t *mutex; const pthread_mutexattr_t *attr; */
-/* ulix.c:4776:NF */ extern int u_pthread_mutex_lock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
-/* ulix.c:4782:NF */ extern int u_pthread_mutex_trylock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
-/* ulix.c:4792:NF */ extern int u_pthread_mutex_unlock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
-/* ulix.c:4798:NF */ extern int u_pthread_mutex_destroy (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
-/* ulix.c:4804:OF */ extern void print_mount_table (void); /* () */
-/* ulix.c:4826:NF */ extern int get_dev_and_path (char *path, short int *dev, short int *fs, char *localpath); /* (path, dev, fs, localpath) char *path; short int *dev; short int *fs; char *localpath; */
-/* ulix.c:4850:NF */ extern int string_starts_with (char *str, char *prefix); /* (str, prefix) char *str; char *prefix; */
-/* ulix.c:4858:NF */ extern void split_mountpoint (char *mountpoint, char *path, char *localpath); /* (mountpoint, path, localpath) char *mountpoint; char *path; char *localpath; */
-/* ulix.c:4866:NF */ extern void relpath_to_abspath (const char *relpath, char *abspath); /* (relpath, abspath) const char *relpath; char *abspath; */
-/* ulix.c:4878:NF */ extern int u_open (char *path, int oflag, int open_link); /* (path, oflag, open_link) char *path; int oflag; int open_link; */
-/* ulix.c:4967:NF */ extern int u_read (int fd, void *buf, int nbyte); /* (fd, buf, nbyte) int fd; void *buf; int nbyte; */
-/* ulix.c:5009:NF */ extern int u_write (int fd, void *buf, int nbyte); /* (fd, buf, nbyte) int fd; void *buf; int nbyte; */
-/* ulix.c:5049:NF */ extern int u_close (int fd); /* (fd) int fd; */
-/* ulix.c:5066:NF */ extern int u_lseek (int fd, int offset, int whence); /* (fd, offset, whence) int fd; int offset; int whence; */
-/* ulix.c:5083:NF */ extern int u_unlink (const char *path); /* (path) const char *path; */
-/* ulix.c:5107:NF */ extern int u_link (const char *path, const char *path2); /* (path, path2) const char *path; const char *path2; */
-/* ulix.c:5135:NF */ extern int u_symlink (const char *path, const char *path2); /* (path, path2) const char *path; const char *path2; */
-/* ulix.c:5144:NF */ extern int u_truncate (const char *path, int length); /* (path, length) const char *path; int length; */
-/* ulix.c:5152:NF */ extern int u_ftruncate (int fd, int length); /* (fd, length) int fd; int length; */
-/* ulix.c:5170:NF */ extern boolean u_isatty (int fd); /* (fd) int fd; */
-/* ulix.c:5174:NF */ extern int u_stat (const char *path, struct stat *buf); /* (path, buf) const char *path; struct stat *buf; */
-/* ulix.c:5197:NF */ extern int u_mkdir (const char *path, int mode); /* (path, mode) const char *path; int mode; */
-/* ulix.c:5220:NF */ extern int u_rmdir (const char *path); /* (path) const char *path; */
-/* ulix.c:5243:NF */ extern int u_getdent (const char *path, int index, struct dir_entry *buf); /* (path, index, buf) const char *path; int index; struct dir_entry *buf; */
-/* ulix.c:5266:NF */ extern int pfd2gfd (int pfd); /* (pfd) int pfd; */
-/* ulix.c:5274:NF */ extern int gfd2pfd (int gfd); /* (gfd) int gfd; */
-/* ulix.c:5293:NF */ extern int u_reopen (int fd); /* (fd) int fd; */
-/* ulix.c:5309:NF */ extern char *u_getcwd (char *buf, int size); /* (buf, size) char *buf; int size; */
-/* ulix.c:5314:NF */ extern int u_chdir (const char *path); /* (path) const char *path; */
-/* ulix.c:5344:NF */ extern int u_readlink (char *path, char *buf, size_t bufsize); /* (path, buf, bufsize) char *path; char *buf; size_t bufsize; */
-/* ulix.c:5356:NF */ extern int mx_query_superblock (int device, char index); /* (device, index) int device; char index; */
-/* ulix.c:5376:NF */ extern byte mx_get_imap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5384:NF */ extern byte mx_get_zmap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5393:NF */ extern void mx_set_clear_imap_bit (int device, int i, int value); /* (device, i, value) int device; int i; int value; */
-/* ulix.c:5412:NF */ extern void mx_set_clear_zmap_bit (int device, int i, int value); /* (device, i, value) int device; int i; int value; */
-/* ulix.c:5432:NF */ extern void mx_set_imap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5433:NF */ extern void mx_clear_imap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5434:NF */ extern void mx_set_zmap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5435:NF */ extern void mx_clear_zmap_bit (int device, int i); /* (device, i) int device; int i; */
-/* ulix.c:5437:NF */ extern void mx_free_zone (int device, int zone); /* (device, zone) int device; int zone; */
-/* ulix.c:5443:NF */ extern int findZeroBitAndSet (byte *block, int maxindex); /* (block, maxindex) byte *block; int maxindex; */
-/* ulix.c:5463:NF */ extern int mx_request_inode (int device); /* (device) int device; */
-/* ulix.c:5488:NF */ extern int mx_request_block (int device); /* (device) int device; */
-/* ulix.c:5514:NF */ extern int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr, int wr_flag); /* (device, i, inodeptr, wr_flag) int device; int i; struct minix2_inode *inodeptr; int wr_flag; */
-/* ulix.c:5552:NF */ extern int mx_read_inode (int device, int i, struct minix2_inode *inodeptr); /* (device, i, inodeptr) int device; int i; struct minix2_inode *inodeptr; */
-/* ulix.c:5556:NF */ extern int mx_write_inode (int device, int i, struct minix2_inode *inodeptr); /* (device, i, inodeptr) int device; int i; struct minix2_inode *inodeptr; */
-/* ulix.c:5560:NF */ extern int mx_read_write_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry, int wr_flag); /* (device, inodenr, entrynr, entry, wr_flag) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; int wr_flag; */
-/* ulix.c:5612:NF */ extern int mx_read_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry); /* (device, inodenr, entrynr, entry) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; */
-/* ulix.c:5617:NF */ extern int mx_write_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry); /* (device, inodenr, entrynr, entry) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; */
-/* ulix.c:5622:NF */ extern void mx_write_link (int device, int inodenr, const char *path); /* (device, inodenr, path) int device; int inodenr; const char *path; */
-/* ulix.c:5654:NF */ extern int mx_increase_link_count (int device, int inodenr); /* (device, inodenr) int device; int inodenr; */
-/* ulix.c:5662:NF */ extern int mx_pathname_to_ino (int device, const char *path); /* (device, path) int device; const char *path; */
-/* ulix.c:5725:OF */ extern int mx_get_free_inodes_entry (void); /* () */
-/* ulix.c:5732:OF */ extern int mx_get_free_status_entry (void); /* () */
-/* ulix.c:5739:NF */ extern int mx_open (int device, const char *path, int oflag); /* (device, path, oflag) int device; const char *path; int oflag; */
-/* ulix.c:5812:NF */ extern int mx_close (int mfd); /* (mfd) int mfd; */
-/* ulix.c:5840:NF */ extern int mx_reopen (int mfd); /* (mfd) int mfd; */
-/* ulix.c:5854:NF */ extern int mx_sync (int device, int mfd); /* (device, mfd) int device; int mfd; */
-/* ulix.c:5868:NF */ extern int mx_lseek (int mfd, int offset, int whence); /* (mfd, offset, whence) int mfd; int offset; int whence; */
-/* ulix.c:5886:NF */ extern int mx_read (int mfd, void *buf, int nbyte); /* (mfd, buf, nbyte) int mfd; void *buf; int nbyte; */
-/* ulix.c:5940:NF */ extern int fileblocktozone (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
-/* ulix.c:5991:NF */ extern int mx_write (int mfd, void *buf, int nbyte); /* (mfd, buf, nbyte) int mfd; void *buf; int nbyte; */
-/* ulix.c:6046:NF */ extern int mx_create_new_zone (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
-/* ulix.c:6148:NF */ extern int mx_creat_empty_file (int device, const char *path, int mode); /* (device, path, mode) int device; const char *path; int mode; */
-/* ulix.c:6162:NF */ extern boolean mx_file_exists (int device, const char *path); /* (device, path) int device; const char *path; */
-/* ulix.c:6167:NF */ extern boolean mx_file_is_directory (int device, const char *path); /* (device, path) int device; const char *path; */
-/* ulix.c:6176:NF */ extern int mx_link (int device, const char *path1, const char *path2); /* (device, path1, path2) int device; const char *path1; const char *path2; */
-/* ulix.c:6196:NF */ extern int mx_unlink (int device, const char *path); /* (device, path) int device; const char *path; */
-/* ulix.c:6290:NF */ extern int mx_symlink (int device, char *path1, char *path2); /* (device, path1, path2) int device; char *path1; char *path2; */
-/* ulix.c:6304:NF */ extern int mx_ftruncate (int mfd, int length); /* (mfd, length) int mfd; int length; */
-/* ulix.c:6339:NF */ extern void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
-/* ulix.c:6360:NF */ extern int mx_mkdir (int device, const char *path, int mode); /* (device, path, mode) int device; const char *path; int mode; */
-/* ulix.c:6396:NF */ extern int mx_rmdir (int device, const char *fullpath, const char *path); /* (device, fullpath, path) int device; const char *fullpath; const char *path; */
-/* ulix.c:6430:NF */ extern boolean mx_directory_is_empty (int device, const char *path); /* (device, path) int device; const char *path; */
-/* ulix.c:6439:NF */ extern int mx_stat (int device, const char *path, struct stat *buf); /* (device, path, buf) int device; const char *path; struct stat *buf; */
-/* ulix.c:6453:NF */ extern int mx_getdent (int device, const char *path, int index, struct dir_entry *buf); /* (device, path, index, buf) int device; const char *path; int index; struct dir_entry *buf; */
-/* ulix.c:6473:NF */ extern int count_zeros (byte *block, int maxcount); /* (block, maxcount) byte *block; int maxcount; */
-/* ulix.c:6486:NF */ extern void mx_diskfree (struct diskfree_query *query); /* (query) struct diskfree_query *query; */
-/* ulix.c:6529:NF */ extern int dev_open (const char *path, int oflag); /* (path, oflag) const char *path; int oflag; */
-/* ulix.c:6564:NF */ extern int dev_close (int fd); /* (fd) int fd; */
-/* ulix.c:6573:NF */ extern int dev_read (int fd, char *buf, int nbyte); /* (fd, buf, nbyte) int fd; char *buf; int nbyte; */
-/* ulix.c:6613:NF */ extern int dev_write (int fd, char *buf, int nbyte); /* (fd, buf, nbyte) int fd; char *buf; int nbyte; */
-/* ulix.c:6658:NF */ extern int dev_lseek (int fd, int offset, int whence); /* (fd, offset, whence) int fd; int offset; int whence; */
-/* ulix.c:6676:NF */ extern long int dev_size (int dev); /* (dev) int dev; */
-/* ulix.c:6687:NF */ extern int dev_stat (const char *path, struct stat *buf); /* (path, buf) const char *path; struct stat *buf; */
-/* ulix.c:6715:NF */ extern int dev_getdent (const char *path, int index, struct dir_entry *buf); /* (path, index, buf) const char *path; int index; struct dir_entry *buf; */
-/* ulix.c:6723:NF */ extern word makedev (byte major, byte minor); /* (major, minor) byte major; byte minor; */
-/* ulix.c:6724:NF */ extern byte devmajor (word device); /* (device) word device; */
-/* ulix.c:6725:NF */ extern byte devminor (word device); /* (device) word device; */
-/* ulix.c:6727:NF */ extern void readblock (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
-/* ulix.c:6745:NF */ extern void writeblock_raw (int device, int blockno, char *buffer, char flag); /* (device, blockno, buffer, flag) int device; int blockno; char *buffer; char flag; */
-/* ulix.c:6760:NF */ extern void writeblock (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
-/* ulix.c:6764:NF */ extern int buffer_read (int dev, int blockno, char *block); /* (dev, blockno, block) int dev; int blockno; char *block; */
-/* ulix.c:6790:NF */ extern int buffer_write (int dev, int blockno, char *block, char dirtyflag); /* (dev, blockno, block, dirtyflag) int dev; int blockno; char *block; char dirtyflag; */
-/* ulix.c:6874:NF */ extern void buffer_sync (boolean lock_buffer); /* (lock_buffer) boolean lock_buffer; */
-/* ulix.c:6888:NF */ extern boolean buffer_contains (int dev, int blockno); /* (dev, blockno) int dev; int blockno; */
-/* ulix.c:6901:NF */ extern int serial_disk_enter (int pid, short int direction, uint secno, uint address); /* (pid, direction, secno, address) int pid; short int direction; uint secno; uint address; */
-/* ulix.c:6919:NF */ extern void serial_disk_send_sector_number (uint secno); /* (secno) uint secno; */
-/* ulix.c:6926:OF */ extern int serial_disk_non_blocking_rw (void); /* () */
-/* ulix.c:6966:NF */ extern void readblock_nb_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
-/* ulix.c:6972:NF */ extern void writeblock_nb_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
-/* ulix.c:6978:OF */ static int uart2getc (void); /* () */
-/* ulix.c:6984:NF */ extern void serial_hard_disk_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:7005:OF */ extern int serial_disk_blocking_rw (void); /* () */
-/* ulix.c:7072:NF */ extern void readblock_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
-/* ulix.c:7078:NF */ extern void writeblock_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
-/* ulix.c:7084:NF */ static void repeat_inportsl (int port, void *addr, int cnt); /* (port, addr, cnt) int port; void *addr; int cnt; */
-/* ulix.c:7092:NF */ static void repeat_outportsl (int port, void *addr, int cnt); /* (port, addr, cnt) int port; void *addr; int cnt; */
-/* ulix.c:7100:NF */ extern void readsector_hd (int hd, int sector, char *buffer); /* (hd, sector, buffer) int hd; int sector; char *buffer; */
-/* ulix.c:7158:NF */ extern void writesector_hd (int hd, int sector, char *buffer); /* (hd, sector, buffer) int hd; int sector; char *buffer; */
-/* ulix.c:7223:NF */ extern void readblock_hd (int hd, int blockno, char *buffer); /* (hd, blockno, buffer) int hd; int blockno; char *buffer; */
-/* ulix.c:7228:NF */ extern void writeblock_hd (int hd, int blockno, char *buffer); /* (hd, blockno, buffer) int hd; int blockno; char *buffer; */
-/* ulix.c:7233:NF */ extern void ide_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:7256:OF */ extern void ide_delay (void); /* () */
-/* ulix.c:7260:NF */ extern int idewait (int checkerr); /* (checkerr) int checkerr; */
-/* ulix.c:7271:OF */ extern int idewait_data (void); /* () */
-/* ulix.c:7282:OF */ extern void ata_init (void); /* () */
-/* ulix.c:7317:NF */ extern void fdc_out (byte data); /* (data) byte data; */
-/* ulix.c:7327:OF */ extern int fdc_getresults (void); /* () */
-/* ulix.c:7344:NF */ extern void outb_delay (word __port, byte __value); /* (__port, __value) word __port; byte __value; */
-/* ulix.c:7353:NF */ extern byte inb_delay (word __port); /* (__port) word __port; */
-/* ulix.c:7363:NF */ extern void udelay (int us); /* (us) int us; */
-/* ulix.c:7367:NF */ extern void sleep_ticks (uint ticks); /* (ticks) uint ticks; */
-/* ulix.c:7374:NF */ extern int fdc_command (int cmd, int drive, int track, int sector); /* (cmd, drive, track, sector) int cmd; int drive; int track; int sector; */
-/* ulix.c:7472:OF */ extern void fdc_mode (void); /* () */
-/* ulix.c:7479:OF */ extern void fdc_sleep (void); /* () */
-/* ulix.c:7501:OF */ extern void fdc_wakeup (void); /* () */
-/* ulix.c:7506:NF */ extern void floppy_handler (context_t *r); /* (r) context_t *r; */
-/* ulix.c:7515:OF */ extern void fdc_timer (void); /* () */
-/* ulix.c:7531:OF */ extern int wait_fdc_interrupt (void); /* () */
-/* ulix.c:7544:OF */ extern int fdc_seek (void); /* () */
-/* ulix.c:7573:NF */ extern int fdc_read_sector (int device, int block, char *buffer); /* (device, block, buffer) int device; int block; char *buffer; */
-/* ulix.c:7607:NF */ extern int fdc_write_sector (int device, int block, char *buffer); /* (device, block, buffer) int device; int block; char *buffer; */
-/* ulix.c:7636:NF */ extern void readblock_fd (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
-/* ulix.c:7641:NF */ extern void writeblock_fd (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
-/* ulix.c:7646:OF */ extern void fdc_reset (void); /* () */
-/* ulix.c:7667:OF */ extern int fdc_recalibrate (void); /* () */
-/* ulix.c:7700:OF */ extern void fdc_init (void); /* () */
-/* ulix.c:7725:NF */ extern int fdc_map_type (int t); /* (t) int t; */
-/* ulix.c:7734:NF */ extern int u_kill (int pid, int signo); /* (pid, signo) int pid; int signo; */
-/* ulix.c:7846:NF */ extern sighandler_t u_signal (int sig, sighandler_t func); /* (sig, func) int sig; sighandler_t func; */
-/* ulix.c:7858:NF */ extern boolean fileexists (char *abspath); /* (abspath) char *abspath; */
-/* ulix.c:7863:NF */ extern boolean check_access (char *path, word euid, word egid, word mode); /* (path, euid, egid, mode) char *path; word euid; word egid; word mode; */
-/* ulix.c:7910:NF */ extern boolean check_perms (short int what, word req_mode, word perms); /* (what, req_mode, perms) short int what; word req_mode; word perms; */
-/* ulix.c:7921:NF */ extern int u_setuid (word uid); /* (uid) word uid; */
-/* ulix.c:7945:NF */ extern int u_setgid (word gid); /* (gid) word gid; */
-/* ulix.c:7969:NF */ extern int u_seteuid (word uid); /* (uid) word uid; */
-/* ulix.c:7992:NF */ extern int u_setegid (word gid); /* (gid) word gid; */
-/* ulix.c:8015:NF */ extern int u_login (word uid, char *pass); /* (uid, pass) word uid; char *pass; */
-/* ulix.c:8049:NF */ extern int u_chown (const char *path, short int owner, short int group); /* (path, owner, group) const char *path; short int owner; short int group; */
-/* ulix.c:8069:NF */ extern int u_chmod (const char *path, word mode); /* (path, mode) const char *path; word mode; */
-/* ulix.c:8095:NF */ extern int mx_chown (int device, const char *path, short int owner, short int group); /* (device, path, owner, group) int device; const char *path; short int owner; short int group; */
-/* ulix.c:8099:NF */ extern int mx_chmod (int device, const char *path, word mode); /* (device, path, mode) int device; const char *path; word mode; */
-/* ulix.c:8103:NF */ extern int mx_chinode (int device, const char *path, short int owner, short int group, short int mode); /* (device, path, owner, group, mode) int device; const char *path; short int owner; short int group; short int mode; */
-/* ulix.c:8124:NF */ static void printchar (char **str, int c); /* (str, c) char **str; int c; */
-/* ulix.c:8142:NF */ static int prints (char **out, const char *string, int width, int pad); /* (out, string, width, pad) char **out; const char *string; int width; int pad; */
-/* ulix.c:8161:NF */ static int printi (char **out, int i, int b, int sg, int width, int pad, int letbase); /* (out, i, b, sg, width, pad, letbase) char **out; int i; int b; int sg; int width; int pad; int letbase; */
-/* ulix.c:8181:NF */ static int print (char **out, int *varg); /* (out, varg) char **out; int *varg; */
-/* ulix.c:8216:NF */ extern int printf (const char *format, ...); /* (format) const char *format; */
-/* ulix.c:8220:NF */ extern int sprintf (char *out, const char *format, ...); /* (out, format) char *out; const char *format; */
-/* ulix.c:8229:NF */ extern int debug_printf (const char *format, ...); /* (format) const char *format; */
-/* ulix.c:8232:OF */ extern void ksh_command_test (void); /* () */
-/* ulix.c:8250:OF */ extern void ksh_command_mem (void); /* () */
-/* ulix.c:8278:OF */ extern void ksh_command_time (void); /* () */
-/* ulix.c:8284:OF */ extern void ksh_command_uname (void); /* () */
-/* ulix.c:8286:OF */ extern void ksh_command_div0 (void); /* () */
-/* ulix.c:8290:OF */ extern void ksh_command_hexdump (void); /* () */
-/* ulix.c:8297:OF */ extern void ksh_command_ps (void); /* () */
-/* ulix.c:8314:NF */ extern void ksh_print_queue (char *name, blocked_queue *bq); /* (name, bq) char *name; blocked_queue *bq; */
-/* ulix.c:8324:OF */ extern void ksh_command_queues (void); /* () */
-/* ulix.c:8337:OF */ extern void ksh_command_locks (void); /* () */
-/* ulix.c:8345:OF */ extern void ksh_command_inode (void); /* () */
-/* ulix.c:8358:OF */ extern void ksh_command_lsof (void); /* () */
-/* ulix.c:8368:OF */ extern void ksh_command_longhelp (void); /* () */
-/* ulix.c:8390:NF */ extern void ksh_run_command (char *s); /* (s) char *s; */
-/* ulix.c:8445:OF */ extern void statusline_red (void); /* () */
-/* ulix.c:8450:OF */ extern void statusline_blue (void); /* () */
-/* ulix.c:8456:OF */ extern void kernel_shell (void); /* () */
-/* ulix.c:8487:OF */ extern void print_page_directory (void); /* () */
-/* ulix.c:8503:NF */ extern void printbitsandhex (uint i); /* (i) uint i; */
-/* ulix.c:8505:NF */ extern void hexdump (uint startval, uint endval); /* (startval, endval) uint startval; uint endval; */
-/* ulix.c:8525:NF */ extern void ksh_print_page_table_helper (unsigned int sta, unsigned int end, unsigned int used); /* (sta, end, used) unsigned int sta; unsigned int end; unsigned int used; */
-/* ulix.c:8532:OF */ extern void ksh_print_page_table (void); /* () */
-/* ulix.c:8608:NF */ extern void splitpath (const char *path, char *dirname, char *basename); /* (path, dirname, basename) const char *path; char *dirname; char *basename; */
-/* ulix.c:8634:NF */ extern char *basename (char *path); /* (path) char *path; */
-/* ulix.c:8639:NF */ extern char *dirname (char *path); /* (path) char *path; */
-/* ulix.c:8644:NF */ extern size_t strlen (const char *str); /* (str) const char *str; */
-/* ulix.c:8650:NF */ extern int strcmp (const char *s1, const char *s2); /* (s1, s2) const char *s1; const char *s2; */
-/* ulix.c:8660:NF */ extern int strncmp (const char *s1, const char *s2, uint n); /* (s1, s2, n) const char *s1; const char *s2; uint n; */
-/* ulix.c:8672:NF */ extern char *strcpy (char *dest, const char *src); /* (dest, src) char *dest; const char *src; */
-/* ulix.c:8678:NF */ extern char *strncpy (char *dest, const char *src, size_t count); /* (dest, src, count) char *dest; const char *src; size_t count; */
-/* ulix.c:8690:NF */ extern int atoi (char *s); /* (s) char *s; */
-/* ulix.c:8699:NF */ extern int atoi8 (char *s); /* (s) char *s; */
-/* ulix.c:8708:NF */ extern void *memcpy (void *dest, const void *src, size_t count); /* (dest, src, count) void *dest; const void *src; size_t count; */
-/* ulix.c:8717:NF */ extern void *memset (void *dest, char val, size_t count); /* (dest, val, count) void *dest; char val; size_t count; */
-/* ulix.c:8723:NF */ extern word *memsetw (word *dest, word val, size_t count); /* (dest, val, count) word *dest; word val; size_t count; */
-/* ulix.c:8729:OF */ extern void main (void); /* () */
+/* ulix.c:956:OC */ extern void initialize_module (/* ??? */);
+/* ulix.c:958:OC */ extern uint irq_save (/* ??? */);
+/* ulix.c:959:NC */ extern void irq_restore (uint);
+/* ulix.c:960:OC */ extern void wait_for_interrupt (/* ??? */);
+/* ulix.c:962:NC */ extern void fill_gdt_entry (int, ulong, ulong, byte, byte);
+/* ulix.c:963:OC */ extern void gdt_flush (/* ??? */);
+/* ulix.c:965:NC */ extern unsigned int pageno_to_frameno (unsigned int);
+/* ulix.c:967:OC */ extern void *request_new_page (/* ??? */);
+/* ulix.c:968:NC */ extern void *request_new_pages (int);
+/* ulix.c:970:NC */ extern byte inportb (word);
+/* ulix.c:971:NC */ extern word inportw (word);
+/* ulix.c:972:NC */ extern void outportb (word, byte);
+/* ulix.c:973:NC */ extern void outportw (word, word);
+/* ulix.c:975:NC */ extern void fill_idt_entry (byte, long unsigned int, word, byte, byte);
+/* ulix.c:978:OC */ extern void irq0 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq1 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq2 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq3 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq4 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq5 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq6 (/* ??? */);
+/* ulix.c:978:OC */ extern void irq7 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq8 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq9 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq10 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq11 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq12 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq13 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq14 (/* ??? */);
+/* ulix.c:979:OC */ extern void irq15 (/* ??? */);
+/* ulix.c:981:NC */ static void set_irqmask (word);
+/* ulix.c:983:NC */ static void enable_interrupt (int);
+/* ulix.c:985:OC */ extern word get_irqmask (/* ??? */);
+/* ulix.c:987:NC */ extern void install_interrupt_handler (int, void (*) (context_t *));
+/* ulix.c:989:OC */ extern void idt_load (/* ??? */);
+/* ulix.c:992:OC */ extern void fault0 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault1 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault2 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault3 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault4 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault5 (/* ??? */);
+/* ulix.c:992:OC */ extern void fault6 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault7 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault8 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault9 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault10 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault11 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault12 (/* ??? */);
+/* ulix.c:993:OC */ extern void fault13 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault14 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault15 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault16 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault17 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault18 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault19 (/* ??? */);
+/* ulix.c:994:OC */ extern void fault20 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault21 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault22 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault23 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault24 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault25 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault26 (/* ??? */);
+/* ulix.c:995:OC */ extern void fault27 (/* ??? */);
+/* ulix.c:996:OC */ extern void fault28 (/* ??? */);
+/* ulix.c:996:OC */ extern void fault29 (/* ??? */);
+/* ulix.c:996:OC */ extern void fault30 (/* ??? */);
+/* ulix.c:996:OC */ extern void fault31 (/* ??? */);
+/* ulix.c:998:NC */ extern void fault_handler (context_t *);
+/* ulix.c:1000:OC */ extern int get_free_address_space (/* ??? */);
+/* ulix.c:1002:NC */ extern int create_new_address_space (int, int);
+/* ulix.c:1004:NC */ extern int as_map_page_to_frame (int, unsigned int, unsigned int);
+/* ulix.c:1006:NC */ extern void destroy_address_space (addr_space_id);
+/* ulix.c:1008:NC */ extern void add_to_kstack_delete_list (addr_space_id);
+/* ulix.c:1010:NC */ extern void activate_address_space (addr_space_id);
+/* ulix.c:1012:OC */ extern void list_address_spaces (/* ??? */);
+/* ulix.c:1014:NC */ extern unsigned int mmu_p (addr_space_id, unsigned int);
+/* ulix.c:1015:NC */ extern memaddress mmu (addr_space_id, memaddress);
+/* ulix.c:1017:NC */ extern void *u_sbrk (int);
+/* ulix.c:1019:NC */ extern void add (thread_id);
+/* ulix.c:1020:NC */ extern void block (blocked_queue *, int);
+/* ulix.c:1021:NC */ extern void deblock (thread_id, blocked_queue *);
+/* ulix.c:1022:NC */ extern void retire (thread_id);
+/* ulix.c:1024:NC */ extern void initialize_blocked_queue (blocked_queue *);
+/* ulix.c:1026:NC */ extern void add_to_ready_queue (thread_id);
+/* ulix.c:1027:NC */ extern void remove_from_ready_queue (thread_id);
+/* ulix.c:1029:NC */ extern void add_to_blocked_queue (thread_id, blocked_queue *);
+/* ulix.c:1030:NC */ extern void remove_from_blocked_queue (thread_id, blocked_queue *);
+/* ulix.c:1031:NC */ extern thread_id front_of_blocked_queue (blocked_queue);
+/* ulix.c:1033:NC */ extern int register_new_tcb (addr_space_id);
+/* ulix.c:1035:NC */ static void write_tss (int, word, void *);
+/* ulix.c:1037:OC */ extern void tss_flush (/* ??? */);
+/* ulix.c:1039:NC */ extern void cpu_usermode (memaddress, memaddress);
+/* ulix.c:1041:NC */ extern void install_syscall_handler (int, void *);
+/* ulix.c:1043:NC */ extern void syscall_sbrk (context_t *);
+/* ulix.c:1045:NC */ extern void syscall_get_errno (context_t *);
+/* ulix.c:1046:NC */ extern void syscall_set_errno (context_t *);
+/* ulix.c:1048:NC */ extern void syscall_fork (context_t *);
+/* ulix.c:1050:NC */ extern void syscall_exit (context_t *);
+/* ulix.c:1052:NC */ extern void syscall_waitpid (context_t *);
+/* ulix.c:1054:NC */ extern void syscall_resign (context_t *);
+/* ulix.c:1056:NC */ extern void syscall_gettid (context_t *);
+/* ulix.c:1057:NC */ extern void syscall_getpid (context_t *);
+/* ulix.c:1058:NC */ extern void syscall_getppid (context_t *);
+/* ulix.c:1060:NC */ extern void syscall_getpsinfo (context_t *);
+/* ulix.c:1062:NC */ extern void syscall_setpsname (context_t *);
+/* ulix.c:1064:NC */ extern void syscall_execv (context_t *);
+/* ulix.c:1066:NC */ extern void syscall_pthread_create (context_t *);
+/* ulix.c:1068:NC */ extern void syscall_idle (context_t *);
+/* ulix.c:1070:NC */ extern void syscall_page_out (context_t *);
+/* ulix.c:1072:NC */ extern void syscall_get_free_frames (context_t *);
+/* ulix.c:1073:NC */ extern void syscall_free_a_frame (context_t *);
+/* ulix.c:1075:NC */ extern void syscall_clrscr (context_t *);
+/* ulix.c:1076:NC */ extern void syscall_get_xy (context_t *);
+/* ulix.c:1077:NC */ extern void syscall_set_xy (context_t *);
+/* ulix.c:1079:NC */ extern void syscall_pthread_mutex_init (context_t *);
+/* ulix.c:1081:NC */ extern void syscall_pthread_mutex_lock (context_t *);
+/* ulix.c:1082:NC */ extern void syscall_pthread_mutex_trylock (context_t *);
+/* ulix.c:1083:NC */ extern void syscall_pthread_mutex_unlock (context_t *);
+/* ulix.c:1085:NC */ extern void syscall_pthread_mutex_destroy (context_t *);
+/* ulix.c:1087:NC */ extern void syscall_readchar (context_t *);
+/* ulix.c:1089:NC */ extern void syscall_open (context_t *);
+/* ulix.c:1090:NC */ extern void syscall_stat (context_t *);
+/* ulix.c:1091:NC */ extern void syscall_close (context_t *);
+/* ulix.c:1092:NC */ extern void syscall_read (context_t *);
+/* ulix.c:1093:NC */ extern void syscall_write (context_t *);
+/* ulix.c:1094:NC */ extern void syscall_lseek (context_t *);
+/* ulix.c:1095:NC */ extern void syscall_isatty (context_t *);
+/* ulix.c:1096:NC */ extern void syscall_mkdir (context_t *);
+/* ulix.c:1097:NC */ extern void syscall_rmdir (context_t *);
+/* ulix.c:1098:NC */ extern void syscall_getdent (context_t *);
+/* ulix.c:1099:NC */ extern void syscall_truncate (context_t *);
+/* ulix.c:1100:NC */ extern void syscall_ftruncate (context_t *);
+/* ulix.c:1101:NC */ extern void syscall_link (context_t *);
+/* ulix.c:1102:NC */ extern void syscall_unlink (context_t *);
+/* ulix.c:1103:NC */ extern void syscall_symlink (context_t *);
+/* ulix.c:1104:NC */ extern void syscall_readlink (context_t *);
+/* ulix.c:1106:NC */ extern void syscall_getcwd (context_t *);
+/* ulix.c:1107:NC */ extern void syscall_chdir (context_t *);
+/* ulix.c:1109:NC */ extern void syscall_diskfree (context_t *);
+/* ulix.c:1111:NC */ extern void syscall_sync (context_t *);
+/* ulix.c:1113:NC */ extern void syscall_kill (context_t *);
+/* ulix.c:1115:NC */ extern void syscall_signal (context_t *);
+/* ulix.c:1117:NC */ extern void syscall_sigreturn (context_t *);
+/* ulix.c:1119:NC */ extern void syscall_setuid (context_t *);
+/* ulix.c:1120:NC */ extern void syscall_setgid (context_t *);
+/* ulix.c:1121:NC */ extern void syscall_seteuid (context_t *);
+/* ulix.c:1122:NC */ extern void syscall_setegid (context_t *);
+/* ulix.c:1123:NC */ extern void syscall_login (context_t *);
+/* ulix.c:1125:NC */ extern void syscall_query_ids (context_t *);
+/* ulix.c:1127:NC */ extern void syscall_chown (context_t *);
+/* ulix.c:1128:NC */ extern void syscall_chmod (context_t *);
+/* ulix.c:1130:NC */ extern void syscall_print_inode (context_t *);
+/* ulix.c:1132:OC */ extern void syscallh (/* ??? */);
+/* ulix.c:1134:OC */ extern int get_errno (/* ??? */);
+/* ulix.c:1135:NC */ extern void set_errno (int);
+/* ulix.c:1137:NC */ extern int u_fork (context_t *);
+/* ulix.c:1139:NC */ extern void wake_waiting_parent_process (int);
+/* ulix.c:1141:NC */ extern int u_execv (char *, char *const *, memaddress *);
+/* ulix.c:1143:NC */ extern int u_pthread_create (pthread_t *, const pthread_attr_t *, memaddress, void *);
+/* ulix.c:1146:NC */ extern void syscall_pthread_exit (context_t *);
+/* ulix.c:1148:NC */ extern void scheduler (context_t *, int);
+/* ulix.c:1150:NC */ extern void context_switch (memaddress *, memaddress, memaddress);
+/* ulix.c:1151:OC */ extern void start_new_task (/* ??? */);
+/* ulix.c:1153:NC */ extern memaddress prepare_kernel_stack (memaddress, context_t *);
+/* ulix.c:1155:NC */ extern void page_fault_handler (context_t *);
+/* ulix.c:1157:NC */ extern int write_swap_page (int, int, int);
+/* ulix.c:1158:NC */ extern int read_swap_page (int, int, int);
+/* ulix.c:1160:NC */ extern int page_out (int, int);
+/* ulix.c:1161:NC */ extern int page_in (int, int);
+/* ulix.c:1163:NC */ extern new_page_desc *get_page_desc (int, int);
+/* ulix.c:1165:NC */ extern int hash (int, int);
+/* ulix.c:1167:NF */ extern int hash (int val, int maxval); /* (val, maxval) int val; int maxval; */
+/* ulix.c:1172:NC */ extern void keyboard_handler (context_t *);
+/* ulix.c:1174:OC */ extern void keyboard_install (/* ??? */);
+/* ulix.c:1176:NC */ extern void kgetch (char *);
+/* ulix.c:1177:NC */ extern void kreadline (char *, int);
+/* ulix.c:1179:NC */ extern int vt_activate (int);
+/* ulix.c:1181:OC */ extern void vt_move_cursor (/* ??? */);
+/* ulix.c:1183:OC */ extern void vt_clrscr (/* ??? */);
+/* ulix.c:1184:NC */ extern void vt_get_xy (char *, char *);
+/* ulix.c:1185:NC */ extern void vt_set_xy (char, char);
+/* ulix.c:1187:NC */ extern void read_write_screen (char *, boolean);
+/* ulix.c:1188:NC */ extern void read_screen (char *);
+/* ulix.c:1189:NC */ extern void write_screen (char *);
+/* ulix.c:1191:NC */ extern void vt_scroll_mem (word *, word *);
+/* ulix.c:1192:OC */ extern void vt_save_screen (/* ??? */);
+/* ulix.c:1194:NC */ extern void kputch (byte);
+/* ulix.c:1195:NC */ extern void kputs (char *);
+/* ulix.c:1197:NC */ extern void uartputc (int);
+/* ulix.c:1199:NC */ extern void set_statusline (char *);
+/* ulix.c:1200:NC */ extern void _set_statusline (char *, int);
+/* ulix.c:1202:NC */ extern void timer_phase (int);
+/* ulix.c:1204:NC */ extern ulong unixtime (int, int, int, int, int, int);
+/* ulix.c:1205:NC */ extern void rev_unixtime (ulong, short int *, char *, char *, char *, char *, char *);
+/* ulix.c:1208:NC */ extern void timer_handler (context_t *);
+/* ulix.c:1210:NC */ extern void uart2putc (int);
+/* ulix.c:1212:NC */ extern kl_semaphore_id get_new_semaphore (int);
+/* ulix.c:1213:NC */ extern void release_semaphore (kl_semaphore_id);
+/* ulix.c:1215:NC */ extern void wait_semaphore (kl_semaphore_id);
+/* ulix.c:1216:NC */ extern void signal_semaphore (kl_semaphore_id);
+/* ulix.c:1218:NC */ extern void mutex_lock (lock);
+/* ulix.c:1219:NC */ extern boolean mutex_try_lock (lock);
+/* ulix.c:1220:NC */ extern void mutex_unlock (lock);
+/* ulix.c:1222:NC */ extern lock get_new_lock (char *);
+/* ulix.c:1223:NC */ extern void release_lock (lock);
+/* ulix.c:1225:NC */ extern int u_pthread_mutex_init (pthread_mutex_t *, const pthread_mutexattr_t *);
+/* ulix.c:1228:NC */ extern int u_pthread_mutex_lock (pthread_mutex_t *);
+/* ulix.c:1229:NC */ extern int u_pthread_mutex_trylock (pthread_mutex_t *);
+/* ulix.c:1230:NC */ extern int u_pthread_mutex_unlock (pthread_mutex_t *);
+/* ulix.c:1232:NC */ extern int u_pthread_mutex_destroy (pthread_mutex_t *);
+/* ulix.c:1234:OC */ extern void print_mount_table (/* ??? */);
+/* ulix.c:1236:NC */ extern int get_dev_and_path (char *, short int *, short int *, char *);
+/* ulix.c:1238:NC */ extern int string_starts_with (char *, char *);
+/* ulix.c:1239:NC */ extern void split_mountpoint (char *, char *, char *);
+/* ulix.c:1241:NC */ extern int u_open (char *, int, int);
+/* ulix.c:1243:NC */ extern void relpath_to_abspath (const char *, char *);
+/* ulix.c:1245:NC */ extern int u_read (int, void *, int);
+/* ulix.c:1246:NC */ extern int u_write (int, void *, int);
+/* ulix.c:1247:NC */ extern int u_close (int);
+/* ulix.c:1248:NC */ extern int u_lseek (int, int, int);
+/* ulix.c:1249:NC */ extern int u_unlink (const char *);
+/* ulix.c:1250:NC */ extern int u_link (const char *, const char *);
+/* ulix.c:1251:NC */ extern int u_symlink (const char *, const char *);
+/* ulix.c:1252:NC */ extern int u_truncate (const char *, int);
+/* ulix.c:1253:NC */ extern int u_ftruncate (int, int);
+/* ulix.c:1254:NC */ extern int u_readlink (char *, char *, size_t);
+/* ulix.c:1256:NC */ extern boolean u_isatty (int);
+/* ulix.c:1258:NC */ extern int u_stat (const char *, struct stat *);
+/* ulix.c:1260:NC */ extern int u_mkdir (const char *, int);
+/* ulix.c:1261:NC */ extern int u_rmdir (const char *);
+/* ulix.c:1263:NC */ extern int u_getdent (const char *, int, struct dir_entry *);
+/* ulix.c:1265:NC */ extern int gfd2pfd (int);
+/* ulix.c:1266:NC */ extern int pfd2gfd (int);
+/* ulix.c:1268:NC */ extern int u_reopen (int);
+/* ulix.c:1270:NC */ extern char *u_getcwd (char *, int);
+/* ulix.c:1271:NC */ extern int u_chdir (const char *);
+/* ulix.c:1273:NC */ extern int mx_query_superblock (int, char);
+/* ulix.c:1275:NC */ extern int findZeroBitAndSet (byte *, int);
+/* ulix.c:1277:NC */ extern int mx_read_inode (int, int, struct minix2_inode *);
+/* ulix.c:1278:NC */ extern int mx_write_inode (int, int, struct minix2_inode *);
+/* ulix.c:1280:NC */ extern int mx_read_write_inode (int, int, struct minix2_inode *, int);
+/* ulix.c:1283:NC */ extern int mx_read_dir_entry (int, int, int, struct minix_dir_entry *);
+/* ulix.c:1285:NC */ extern int mx_write_dir_entry (int, int, int, struct minix_dir_entry *);
+/* ulix.c:1288:NC */ extern void mx_write_link (int, int, const char *);
+/* ulix.c:1290:NC */ extern int mx_increase_link_count (int, int);
+/* ulix.c:1292:NC */ extern int mx_pathname_to_ino (int, const char *);
+/* ulix.c:1294:OC */ extern int mx_get_free_inodes_entry (/* ??? */);
+/* ulix.c:1295:OC */ extern int mx_get_free_status_entry (/* ??? */);
+/* ulix.c:1297:NC */ extern int mx_open (int, const char *, int);
+/* ulix.c:1299:NC */ extern int mx_close (int);
+/* ulix.c:1301:NC */ extern int mx_reopen (int);
+/* ulix.c:1303:NC */ extern int mx_lseek (int, int, int);
+/* ulix.c:1305:NC */ extern int mx_read (int, void *, int);
+/* ulix.c:1307:NC */ extern int fileblocktozone (int, int, struct int_minix2_inode *);
+/* ulix.c:1309:NC */ extern int mx_write (int, void *, int);
+/* ulix.c:1311:NC */ extern int mx_create_new_zone (int, int, struct int_minix2_inode *);
+/* ulix.c:1313:NC */ extern int mx_creat_empty_file (int, const char *, int);
+/* ulix.c:1315:NC */ extern boolean mx_file_exists (int, const char *);
+/* ulix.c:1316:NC */ extern boolean mx_file_is_directory (int, const char *);
+/* ulix.c:1317:NC */ extern int mx_link (int, const char *, const char *);
+/* ulix.c:1319:NC */ extern int mx_unlink (int, const char *);
+/* ulix.c:1321:NC */ extern int mx_symlink (int, char *, char *);
+/* ulix.c:1323:NC */ extern int mx_ftruncate (int, int);
+/* ulix.c:1325:NC */ extern void mx_clear_zone_entry (int, int, struct int_minix2_inode *);
+/* ulix.c:1327:NC */ extern int mx_mkdir (int, const char *, int);
+/* ulix.c:1329:NC */ extern int mx_rmdir (int, const char *, const char *);
+/* ulix.c:1331:NC */ extern boolean mx_directory_is_empty (int, const char *);
+/* ulix.c:1333:NC */ extern int mx_stat (int, const char *, struct stat *);
+/* ulix.c:1335:NC */ extern int mx_getdent (int, const char *, int, struct dir_entry *);
+/* ulix.c:1337:NC */ extern void mx_diskfree (struct diskfree_query *);
+/* ulix.c:1339:NC */ extern int dev_open (const char *, int);
+/* ulix.c:1341:NC */ extern int dev_close (int);
+/* ulix.c:1343:NC */ extern int dev_read (int, char *, int);
+/* ulix.c:1344:NC */ extern int dev_write (int, char *, int);
+/* ulix.c:1345:NC */ extern int dev_lseek (int, int, int);
+/* ulix.c:1347:NC */ extern long int dev_size (int);
+/* ulix.c:1349:NC */ extern int dev_stat (const char *, struct stat *);
+/* ulix.c:1350:NC */ extern int dev_getdent (const char *, int, struct dir_entry *);
+/* ulix.c:1352:NC */ extern void readblock (int, int, char *);
+/* ulix.c:1353:NC */ extern void writeblock (int, int, char *);
+/* ulix.c:1355:NC */ extern word makedev (byte, byte);
+/* ulix.c:1356:NC */ extern byte devmajor (word);
+/* ulix.c:1357:NC */ extern byte devminor (word);
+/* ulix.c:1359:NC */ extern int buffer_write (int, int, char *, char);
+/* ulix.c:1360:NC */ extern int buffer_read (int, int, char *);
+/* ulix.c:1361:NC */ extern boolean buffer_contains (int, int);
+/* ulix.c:1363:NC */ extern void buffer_sync (boolean);
+/* ulix.c:1365:NC */ extern void readblock_nb_serial (int, char *);
+/* ulix.c:1366:NC */ extern void writeblock_nb_serial (int, char *);
+/* ulix.c:1368:OC */ extern int serial_disk_blocking_rw (/* ??? */);
+/* ulix.c:1370:NC */ extern void readblock_serial (int, char *);
+/* ulix.c:1371:NC */ extern void writeblock_serial (int, char *);
+/* ulix.c:1373:NC */ static void repeat_inportsl (int, void *, int);
+/* ulix.c:1375:NC */ static void repeat_outportsl (int, void *, int);
+/* ulix.c:1377:NC */ extern void readblock_hd (int, int, char *);
+/* ulix.c:1378:NC */ extern void writeblock_hd (int, int, char *);
+/* ulix.c:1380:NC */ extern void ide_handler (context_t *);
+/* ulix.c:1382:OC */ extern void ide_delay (/* ??? */);
+/* ulix.c:1383:NC */ extern int idewait (int);
+/* ulix.c:1384:OC */ extern int idewait_data (/* ??? */);
+/* ulix.c:1386:NC */ extern void fdc_out (byte);
+/* ulix.c:1387:OC */ extern int fdc_getresults (/* ??? */);
+/* ulix.c:1389:NC */ extern void outb_delay (word, byte);
+/* ulix.c:1390:NC */ extern byte inb_delay (word);
+/* ulix.c:1392:NC */ extern void udelay (int);
+/* ulix.c:1393:NC */ extern void sleep_ticks (uint);
+/* ulix.c:1395:NC */ extern int fdc_command (int, int, int, int);
+/* ulix.c:1397:OC */ extern void fdc_mode (/* ??? */);
+/* ulix.c:1399:OC */ extern void fdc_sleep (/* ??? */);
+/* ulix.c:1401:OC */ extern void fdc_wakeup (/* ??? */);
+/* ulix.c:1403:OC */ extern void fdc_timer (/* ??? */);
+/* ulix.c:1405:OC */ extern int wait_fdc_interrupt (/* ??? */);
+/* ulix.c:1407:OC */ extern int fdc_seek (/* ??? */);
+/* ulix.c:1409:NC */ extern int fdc_read_sector (int, int, char *);
+/* ulix.c:1410:NC */ extern int fdc_write_sector (int, int, char *);
+/* ulix.c:1412:NC */ extern void readblock_fd (int, int, char *);
+/* ulix.c:1413:NC */ extern void writeblock_fd (int, int, char *);
+/* ulix.c:1415:OC */ extern void fdc_reset (/* ??? */);
+/* ulix.c:1416:OC */ extern int fdc_recalibrate (/* ??? */);
+/* ulix.c:1418:OC */ extern void fdc_init (/* ??? */);
+/* ulix.c:1420:NC */ extern int fdc_map_type (int);
+/* ulix.c:1422:NC */ extern int u_kill (int, int);
+/* ulix.c:1424:NC */ extern sighandler_t u_signal (int, sighandler_t);
+/* ulix.c:1426:NC */ extern boolean fileexists (char *);
+/* ulix.c:1428:NC */ extern boolean check_access (char *, word, word, word);
+/* ulix.c:1430:NC */ extern boolean check_perms (short int, word, word);
+/* ulix.c:1432:NC */ extern int u_setuid (word);
+/* ulix.c:1433:NC */ extern int u_setgid (word);
+/* ulix.c:1434:NC */ extern int u_seteuid (word);
+/* ulix.c:1435:NC */ extern int u_setegid (word);
+/* ulix.c:1436:NC */ extern int u_login (word, char *);
+/* ulix.c:1438:NC */ extern int u_chown (const char *, short int, short int);
+/* ulix.c:1439:NC */ extern int u_chmod (const char *, word);
+/* ulix.c:1441:NC */ extern int mx_chown (int, const char *, short int, short int);
+/* ulix.c:1442:NC */ extern int mx_chmod (int, const char *, word);
+/* ulix.c:1444:NC */ extern int mx_chinode (int, const char *, short int, short int, short int);
+/* ulix.c:1447:NC */ extern int debug_printf (const char *, ...);
+/* ulix.c:1449:OC */ extern void kernel_shell (/* ??? */);
+/* ulix.c:1451:NC */ extern void printbitsandhex (uint);
+/* ulix.c:1453:NC */ extern void hexdump (uint, uint);
+/* ulix.c:1455:OC */ extern void ksh_print_page_table (/* ??? */);
+/* ulix.c:1459:NC */ extern void splitpath (const char *, char *, char *);
+/* ulix.c:1460:NC */ extern char *basename (char *);
+/* ulix.c:1461:NC */ extern char *dirname (char *);
+/* ulix.c:1463:NC */ extern size_t strlen (const char *);
+/* ulix.c:1464:NC */ extern int strcmp (const char *, const char *);
+/* ulix.c:1465:NC */ extern int strncmp (const char *, const char *, uint);
+/* ulix.c:1466:NC */ extern char *strncpy (char *, const char *, size_t);
+/* ulix.c:1467:NC */ extern char *strcpy (char *, const char *);
+/* ulix.c:1468:NC */ extern int atoi (char *);
+/* ulix.c:1469:NC */ extern int atoi8 (char *);
+/* ulix.c:1471:NC */ extern void *memcpy (void *, const void *, size_t);
+/* ulix.c:1472:NC */ extern void *memset (void *, char, size_t);
+/* ulix.c:1473:NC */ extern word *memsetw (word *, word, size_t);
+/* ulix.c:1475:NC */ extern int printf (const char *, ...);
+/* ulix.c:1476:NC */ extern int sprintf (char *, const char *, ...);
+/* ulix.c:1774:OF */ extern uint irq_save (void); /* () */
+/* ulix.c:1780:NF */ extern void irq_restore (uint eflags); /* (eflags) uint eflags; */
+/* ulix.c:1784:OF */ extern void wait_for_interrupt (void); /* () */
+/* ulix.c:1788:NF */ extern memaddress page_desc_2_frame_address (page_desc pd); /* (pd) page_desc pd; */
+/* ulix.c:1795:NF */ extern page_desc *fill_page_desc (page_desc *pd, unsigned int present, unsigned int writeable, unsigned int user_accessible, unsigned int dirty, memaddress frame_addr); /* (pd, present, writeable, user_accessible, dirty, frame_addr) page_desc *pd; unsigned int present; unsigned int writeable; unsigned int user_accessible; unsigned int dirty; memaddress frame_addr; */
+/* ulix.c:1809:NF */ extern memaddress page_table_desc_2_frame_address (page_table_desc ptd); /* (ptd) page_table_desc ptd; */
+/* ulix.c:1814:NF */ extern page_table_desc *fill_page_table_desc (page_table_desc *ptd, unsigned int present, unsigned int writeable, unsigned int user_accessible, memaddress frame_addr); /* (ptd, present, writeable, user_accessible, frame_addr) page_table_desc *ptd; unsigned int present; unsigned int writeable; unsigned int user_accessible; memaddress frame_addr; */
+/* ulix.c:1827:NF */ extern void fill_gdt_entry (int num, ulong base, ulong limit, byte access, byte gran); /* (num, base, limit, access, gran) int num; ulong base; ulong limit; byte access; byte gran; */
+/* ulix.c:1842:NF */ static void set_frame (memaddress frame_addr); /* (frame_addr) memaddress frame_addr; */
+/* ulix.c:1849:NF */ static void clear_frame (memaddress frame_addr); /* (frame_addr) memaddress frame_addr; */
+/* ulix.c:1856:NF */ static boolean test_frame (unsigned int frame); /* (frame) unsigned int frame; */
+/* ulix.c:1863:NF */ extern unsigned int pageno_to_frameno (unsigned int pageno); /* (pageno) unsigned int pageno; */
+/* ulix.c:1880:OF */ extern int request_new_frame (void); /* () */
+/* ulix.c:1980:NF */ extern void release_frame (int frame); /* (frame) int frame; */
+/* ulix.c:1988:OF */ extern void *request_new_page (void); /* () */
+/* ulix.c:1990:NF */ extern void *request_new_pages (int number_of_pages); /* (number_of_pages) int number_of_pages; */
+/* ulix.c:2064:NF */ extern void release_page (unsigned int pageno); /* (pageno) unsigned int pageno; */
+/* ulix.c:2088:NF */ extern void release_page_range (unsigned int start_pageno, unsigned int end_pageno); /* (start_pageno, end_pageno) unsigned int start_pageno; unsigned int end_pageno; */
+/* ulix.c:2092:NF */ extern byte inportb (word port); /* (port) word port; */
+/* ulix.c:2097:NF */ extern word inportw (word port); /* (port) word port; */
+/* ulix.c:2102:NF */ extern void outportb (word port, byte data); /* (port, data) word port; byte data; */
+/* ulix.c:2106:NF */ extern void outportw (word port, word data); /* (port, data) word port; word data; */
+/* ulix.c:2110:NF */ extern void fill_idt_entry (byte num, long unsigned int address, word gdtsel, byte flags, byte type); /* (num, address, gdtsel, flags, type) byte num; long unsigned int address; word gdtsel; byte flags; byte type; */
+/* ulix.c:2122:NF */ static void set_irqmask (word mask); /* (mask) word mask; */
+/* ulix.c:2127:OF */ extern word get_irqmask (void); /* () */
+/* ulix.c:2132:NF */ static void enable_interrupt (int number); /* (number) int number; */
+/* ulix.c:2139:NF */ extern void irq_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2168:NF */ extern void install_interrupt_handler (int irq, void (*handler) (context_t *)); /* (irq, handler) int irq; void (*handler)(); */
+/* ulix.c:2173:NF */ extern void fault_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2218:OF */ extern int get_free_address_space (void); /* () */
+/* ulix.c:2225:NF */ extern int create_new_address_space (int initial_ram, int initial_stack); /* (initial_ram, initial_stack) int initial_ram; int initial_stack; */
+/* ulix.c:2287:NF */ extern int as_map_page_to_frame (int as, unsigned int pageno, unsigned int frameno); /* (as, pageno, frameno) int as; unsigned int pageno; unsigned int frameno; */
+/* ulix.c:2318:NF */ extern void destroy_address_space (addr_space_id id); /* (id) addr_space_id id; */
+/* ulix.c:2361:NF */ extern void add_to_kstack_delete_list (addr_space_id id); /* (id) addr_space_id id; */
+/* ulix.c:2382:NF */ extern void activate_address_space (addr_space_id id); /* (id) addr_space_id id; */
+/* ulix.c:2391:NF */ extern void list_address_space (addr_space_id id); /* (id) addr_space_id id; */
+/* ulix.c:2401:OF */ extern void list_address_spaces (void); /* () */
+/* ulix.c:2410:NF */ extern unsigned int mmu_p (addr_space_id id, unsigned int pageno); /* (id, pageno) addr_space_id id; unsigned int pageno; */
+/* ulix.c:2426:NF */ extern memaddress mmu (addr_space_id id, memaddress vaddress); /* (id, vaddress) addr_space_id id; memaddress vaddress; */
+/* ulix.c:2434:NF */ extern void *u_sbrk (int incr); /* (incr) int incr; */
+/* ulix.c:2449:NF */ extern void initialize_blocked_queue (blocked_queue *q); /* (q) blocked_queue *q; */
+/* ulix.c:2454:NF */ extern void add_to_ready_queue (thread_id t); /* (t) thread_id t; */
+/* ulix.c:2471:NF */ extern void remove_from_ready_queue (thread_id t); /* (t) thread_id t; */
+/* ulix.c:2486:NF */ extern thread_id front_of_blocked_queue (blocked_queue bq); /* (bq) blocked_queue bq; */
+/* ulix.c:2490:NF */ extern void add_to_blocked_queue (thread_id t, blocked_queue *bq); /* (t, bq) thread_id t; blocked_queue *bq; */
+/* ulix.c:2510:NF */ extern void remove_from_blocked_queue (thread_id t, blocked_queue *bq); /* (t, bq) thread_id t; blocked_queue *bq; */
+/* ulix.c:2533:NF */ extern void add (thread_id t); /* (t) thread_id t; */
+/* ulix.c:2537:NF */ extern void retire (thread_id t); /* (t) thread_id t; */
+/* ulix.c:2541:NF */ extern void deblock (thread_id t, blocked_queue *q); /* (t, q) thread_id t; blocked_queue *q; */
+/* ulix.c:2555:NF */ extern void block (blocked_queue *q, int new_state); /* (q, new_state) blocked_queue *q; int new_state; */
+/* ulix.c:2572:NF */ extern int register_new_tcb (addr_space_id as_id); /* (as_id) addr_space_id as_id; */
+/* ulix.c:2603:NF */ extern void start_program_from_disk (char *progname); /* (progname) char *progname; */
+/* ulix.c:2663:NF */ static void write_tss (int num, word ss0, void *esp0); /* (num, ss0, esp0) int num; word ss0; void *esp0; */
+/* ulix.c:2672:NF */ extern void install_syscall_handler (int syscallno, void *syscall_handler); /* (syscallno, syscall_handler) int syscallno; void *syscall_handler; */
+/* ulix.c:2677:NF */ extern void syscall_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2703:NF */ extern void syscall_sbrk (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2708:NF */ extern void syscall_get_errno (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2709:NF */ extern void syscall_set_errno (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2711:NF */ extern void syscall_fork (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2713:NF */ extern void syscall_exit (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2754:NF */ extern void syscall_waitpid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2801:NF */ extern void syscall_resign (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2813:NF */ extern void syscall_gettid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2814:NF */ extern void syscall_getpid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2815:NF */ extern void syscall_getppid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2817:NF */ extern void syscall_getpsinfo (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2836:NF */ extern void syscall_setpsname (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2840:NF */ extern void syscall_execv (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2865:NF */ extern void syscall_pthread_create (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2874:NF */ extern void syscall_idle (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2894:NF */ extern void syscall_page_out (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2899:NF */ extern void syscall_get_free_frames (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2905:NF */ extern void syscall_free_a_frame (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2975:NF */ extern void syscall_clrscr (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2980:NF */ extern void syscall_get_xy (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2986:NF */ extern void syscall_set_xy (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2992:NF */ extern void syscall_read_screen (context_t *r); /* (r) context_t *r; */
+/* ulix.c:2997:NF */ extern void syscall_write_screen (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3002:NF */ extern void syscall_pthread_mutex_init (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3009:NF */ extern void syscall_pthread_mutex_lock (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3014:NF */ extern void syscall_pthread_mutex_trylock (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3019:NF */ extern void syscall_pthread_mutex_unlock (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3024:NF */ extern void syscall_pthread_mutex_destroy (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3029:NF */ extern void syscall_readchar (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3068:NF */ extern void syscall_open (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3071:NF */ extern void syscall_stat (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3074:NF */ extern void syscall_getdent (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3078:NF */ extern void syscall_close (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3086:NF */ extern void syscall_read (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3090:NF */ extern void syscall_write (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3093:NF */ extern void syscall_lseek (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3097:NF */ extern void syscall_isatty (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3101:NF */ extern void syscall_mkdir (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3105:NF */ extern void syscall_rmdir (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3109:NF */ extern void syscall_truncate (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3113:NF */ extern void syscall_ftruncate (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3117:NF */ extern void syscall_link (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3122:NF */ extern void syscall_unlink (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3127:NF */ extern void syscall_symlink (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3132:NF */ extern void syscall_readlink (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3139:NF */ extern void syscall_getcwd (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3145:NF */ extern void syscall_chdir (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3150:NF */ extern void syscall_diskfree (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3155:NF */ extern void syscall_sync (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3160:NF */ extern void syscall_kill (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3196:NF */ extern void syscall_signal (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3207:NF */ extern void syscall_sigreturn (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3219:NF */ extern void syscall_setuid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3224:NF */ extern void syscall_setgid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3229:NF */ extern void syscall_seteuid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3234:NF */ extern void syscall_setegid (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3239:NF */ extern void syscall_login (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3244:NF */ extern void syscall_query_ids (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3255:NF */ extern void syscall_chown (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3260:NF */ extern void syscall_chmod (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3265:NF */ extern void syscall_print_inode (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3278:OF */ extern int get_errno (void); /* () */
+/* ulix.c:3283:NF */ extern void set_errno (int err); /* (err) int err; */
+/* ulix.c:3288:NF */ extern int u_fork (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3402:NF */ extern void wake_waiting_parent_process (int pid); /* (pid) int pid; */
+/* ulix.c:3420:NF */ extern int u_execv (char *filename, char *const *argv, memaddress *newstack); /* (filename, argv, newstack) char *filename; char *const *argv; memaddress *newstack; */
+/* ulix.c:3509:NF */ extern int u_pthread_create (pthread_t *thread, const pthread_attr_t *attr, memaddress start_address, void *arg); /* (thread, attr, start_address, arg) pthread_t *thread; const pthread_attr_t *attr; memaddress start_address; void *arg; */
+/* ulix.c:3577:NF */ extern void syscall_pthread_exit (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3606:NF */ extern void scheduler (context_t *r, int source); /* (r, source) context_t *r; int source; */
+/* ulix.c:3804:NF */ extern memaddress prepare_kernel_stack (memaddress top, context_t *context); /* (top, context) memaddress top; context_t *context; */
+/* ulix.c:3815:NF */ extern void page_fault_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:3904:NF */ extern int write_swap_page (int as, int pageno, int frameno); /* (as, pageno, frameno) int as; int pageno; int frameno; */
+/* ulix.c:3940:NF */ extern int read_swap_page (int as, int pageno, int frameno); /* (as, pageno, frameno) int as; int pageno; int frameno; */
+/* ulix.c:3958:NF */ extern new_page_desc *get_page_desc (int as, int pageno); /* (as, pageno) int as; int pageno; */
+/* ulix.c:3967:NF */ extern int page_out (int as, int pageno); /* (as, pageno) int as; int pageno; */
+/* ulix.c:3995:NF */ extern int page_in (int as, int pageno); /* (as, pageno) int as; int pageno; */
+/* ulix.c:4016:NF */ extern void keyboard_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:4135:OF */ extern void keyboard_install (void); /* () */
+/* ulix.c:4140:NF */ extern void kgetch (char *c); /* (c) char *c; */
+/* ulix.c:4159:NF */ extern void kreadline (char *s, int maxlength); /* (s, maxlength) char *s; int maxlength; */
+/* ulix.c:4182:NF */ extern int vt_activate (int new_vt); /* (new_vt) int new_vt; */
+/* ulix.c:4195:OF */ extern void vt_move_cursor (void); /* () */
+/* ulix.c:4205:NF */ extern void syscall_setterm (context_t *r); /* (r) context_t *r; */
+/* ulix.c:4214:OF */ extern void vt_clrscr (void); /* () */
+/* ulix.c:4237:NF */ extern void vt_get_xy (char *x, char *y); /* (x, y) char *x; char *y; */
+/* ulix.c:4243:NF */ extern void vt_set_xy (char x, char y); /* (x, y) char x; char y; */
+/* ulix.c:4255:NF */ extern void read_write_screen (char *buf, boolean read_flag); /* (buf, read_flag) char *buf; boolean read_flag; */
+/* ulix.c:4270:NF */ extern void read_screen (char *buf); /* (buf) char *buf; */
+/* ulix.c:4271:NF */ extern void write_screen (char *buf); /* (buf) char *buf; */
+/* ulix.c:4273:NF */ extern void vt_scroll_mem (word *address, word *screen); /* (address, screen) word *address; word *screen; */
+/* ulix.c:4284:OF */ extern void vt_save_screen (void); /* () */
+/* ulix.c:4289:OF */ extern void vt_scroll (void); /* () */
+/* ulix.c:4304:NF */ extern void kputch (byte c); /* (c) byte c; */
+/* ulix.c:4360:NF */ extern void kputs (char *text); /* (text) char *text; */
+/* ulix.c:4365:NF */ extern void uartputc (int c); /* (c) int c; */
+/* ulix.c:4373:NF */ extern void set_statusline (char *text); /* (text) char *text; */
+/* ulix.c:4375:NF */ extern void _set_statusline (char *text, int offset); /* (text, offset) char *text; int offset; */
+/* ulix.c:4384:NF */ extern void timer_phase (int hz); /* (hz) int hz; */
+/* ulix.c:4392:NF */ extern ulong unixtime (int year, int month, int day, int hour, int minute, int second); /* (year, month, day, hour, minute, second) int year; int month; int day; int hour; int minute; int second; */
+/* ulix.c:4408:NF */ extern short int yearlength (short int year); /* (year) short int year; */
+/* ulix.c:4414:NF */ extern void rev_unixtime (ulong utime, short int *year, char *month, char *day, char *hour, char *minute, char *second); /* (utime, year, month, day, hour, minute, second) ulong utime; short int *year; char *month; char *day; char *hour; char *minute; char *second; */
+/* ulix.c:4449:NF */ extern void timer_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:4553:NF */ extern void uartinit (int serport); /* (serport) int serport; */
+/* ulix.c:4581:NF */ extern void uart2putc (int c); /* (c) int c; */
+/* ulix.c:4589:NF */ extern void wait_semaphore (kl_semaphore_id sid); /* (sid) kl_semaphore_id sid; */
+/* ulix.c:4617:NF */ extern void signal_semaphore (kl_semaphore_id sid); /* (sid) kl_semaphore_id sid; */
+/* ulix.c:4641:NF */ extern kl_semaphore_id get_new_semaphore (int k); /* (k) int k; */
+/* ulix.c:4654:NF */ extern void release_semaphore (kl_semaphore_id s); /* (s) kl_semaphore_id s; */
+/* ulix.c:4663:NF */ extern void mutex_lock (lock lockvar); /* (lockvar) lock lockvar; */
+/* ulix.c:4693:NF */ extern boolean mutex_try_lock (lock lockvar); /* (lockvar) lock lockvar; */
+/* ulix.c:4712:NF */ extern void mutex_unlock (lock lockvar); /* (lockvar) lock lockvar; */
+/* ulix.c:4736:NF */ extern lock get_new_lock (char *name); /* (name) char *name; */
+/* ulix.c:4751:NF */ extern void release_lock (lock l); /* (l) lock l; */
+/* ulix.c:4764:NF */ extern int u_pthread_mutex_init (pthread_mutex_t *mutex, const pthread_mutexattr_t *attr); /* (mutex, attr) pthread_mutex_t *mutex; const pthread_mutexattr_t *attr; */
+/* ulix.c:4779:NF */ extern int u_pthread_mutex_lock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
+/* ulix.c:4785:NF */ extern int u_pthread_mutex_trylock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
+/* ulix.c:4795:NF */ extern int u_pthread_mutex_unlock (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
+/* ulix.c:4801:NF */ extern int u_pthread_mutex_destroy (pthread_mutex_t *mutex); /* (mutex) pthread_mutex_t *mutex; */
+/* ulix.c:4807:OF */ extern void print_mount_table (void); /* () */
+/* ulix.c:4829:NF */ extern int get_dev_and_path (char *path, short int *dev, short int *fs, char *localpath); /* (path, dev, fs, localpath) char *path; short int *dev; short int *fs; char *localpath; */
+/* ulix.c:4853:NF */ extern int string_starts_with (char *str, char *prefix); /* (str, prefix) char *str; char *prefix; */
+/* ulix.c:4861:NF */ extern void split_mountpoint (char *mountpoint, char *path, char *localpath); /* (mountpoint, path, localpath) char *mountpoint; char *path; char *localpath; */
+/* ulix.c:4869:NF */ extern void relpath_to_abspath (const char *relpath, char *abspath); /* (relpath, abspath) const char *relpath; char *abspath; */
+/* ulix.c:4881:NF */ extern int u_open (char *path, int oflag, int open_link); /* (path, oflag, open_link) char *path; int oflag; int open_link; */
+/* ulix.c:4970:NF */ extern int u_read (int fd, void *buf, int nbyte); /* (fd, buf, nbyte) int fd; void *buf; int nbyte; */
+/* ulix.c:5012:NF */ extern int u_write (int fd, void *buf, int nbyte); /* (fd, buf, nbyte) int fd; void *buf; int nbyte; */
+/* ulix.c:5052:NF */ extern int u_close (int fd); /* (fd) int fd; */
+/* ulix.c:5069:NF */ extern int u_lseek (int fd, int offset, int whence); /* (fd, offset, whence) int fd; int offset; int whence; */
+/* ulix.c:5086:NF */ extern int u_unlink (const char *path); /* (path) const char *path; */
+/* ulix.c:5110:NF */ extern int u_link (const char *path, const char *path2); /* (path, path2) const char *path; const char *path2; */
+/* ulix.c:5138:NF */ extern int u_symlink (const char *path, const char *path2); /* (path, path2) const char *path; const char *path2; */
+/* ulix.c:5147:NF */ extern int u_truncate (const char *path, int length); /* (path, length) const char *path; int length; */
+/* ulix.c:5155:NF */ extern int u_ftruncate (int fd, int length); /* (fd, length) int fd; int length; */
+/* ulix.c:5173:NF */ extern boolean u_isatty (int fd); /* (fd) int fd; */
+/* ulix.c:5177:NF */ extern int u_stat (const char *path, struct stat *buf); /* (path, buf) const char *path; struct stat *buf; */
+/* ulix.c:5200:NF */ extern int u_mkdir (const char *path, int mode); /* (path, mode) const char *path; int mode; */
+/* ulix.c:5223:NF */ extern int u_rmdir (const char *path); /* (path) const char *path; */
+/* ulix.c:5246:NF */ extern int u_getdent (const char *path, int index, struct dir_entry *buf); /* (path, index, buf) const char *path; int index; struct dir_entry *buf; */
+/* ulix.c:5269:NF */ extern int pfd2gfd (int pfd); /* (pfd) int pfd; */
+/* ulix.c:5277:NF */ extern int gfd2pfd (int gfd); /* (gfd) int gfd; */
+/* ulix.c:5296:NF */ extern int u_reopen (int fd); /* (fd) int fd; */
+/* ulix.c:5312:NF */ extern char *u_getcwd (char *buf, int size); /* (buf, size) char *buf; int size; */
+/* ulix.c:5317:NF */ extern int u_chdir (const char *path); /* (path) const char *path; */
+/* ulix.c:5347:NF */ extern int u_readlink (char *path, char *buf, size_t bufsize); /* (path, buf, bufsize) char *path; char *buf; size_t bufsize; */
+/* ulix.c:5359:NF */ extern int mx_query_superblock (int device, char index); /* (device, index) int device; char index; */
+/* ulix.c:5379:NF */ extern byte mx_get_imap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5387:NF */ extern byte mx_get_zmap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5396:NF */ extern void mx_set_clear_imap_bit (int device, int i, int value); /* (device, i, value) int device; int i; int value; */
+/* ulix.c:5415:NF */ extern void mx_set_clear_zmap_bit (int device, int i, int value); /* (device, i, value) int device; int i; int value; */
+/* ulix.c:5435:NF */ extern void mx_set_imap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5436:NF */ extern void mx_clear_imap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5437:NF */ extern void mx_set_zmap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5438:NF */ extern void mx_clear_zmap_bit (int device, int i); /* (device, i) int device; int i; */
+/* ulix.c:5440:NF */ extern void mx_free_zone (int device, int zone); /* (device, zone) int device; int zone; */
+/* ulix.c:5446:NF */ extern int findZeroBitAndSet (byte *block, int maxindex); /* (block, maxindex) byte *block; int maxindex; */
+/* ulix.c:5466:NF */ extern int mx_request_inode (int device); /* (device) int device; */
+/* ulix.c:5491:NF */ extern int mx_request_block (int device); /* (device) int device; */
+/* ulix.c:5517:NF */ extern int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr, int wr_flag); /* (device, i, inodeptr, wr_flag) int device; int i; struct minix2_inode *inodeptr; int wr_flag; */
+/* ulix.c:5555:NF */ extern int mx_read_inode (int device, int i, struct minix2_inode *inodeptr); /* (device, i, inodeptr) int device; int i; struct minix2_inode *inodeptr; */
+/* ulix.c:5559:NF */ extern int mx_write_inode (int device, int i, struct minix2_inode *inodeptr); /* (device, i, inodeptr) int device; int i; struct minix2_inode *inodeptr; */
+/* ulix.c:5563:NF */ extern int mx_read_write_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry, int wr_flag); /* (device, inodenr, entrynr, entry, wr_flag) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; int wr_flag; */
+/* ulix.c:5615:NF */ extern int mx_read_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry); /* (device, inodenr, entrynr, entry) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; */
+/* ulix.c:5620:NF */ extern int mx_write_dir_entry (int device, int inodenr, int entrynr, struct minix_dir_entry *entry); /* (device, inodenr, entrynr, entry) int device; int inodenr; int entrynr; struct minix_dir_entry *entry; */
+/* ulix.c:5625:NF */ extern void mx_write_link (int device, int inodenr, const char *path); /* (device, inodenr, path) int device; int inodenr; const char *path; */
+/* ulix.c:5657:NF */ extern int mx_increase_link_count (int device, int inodenr); /* (device, inodenr) int device; int inodenr; */
+/* ulix.c:5665:NF */ extern int mx_pathname_to_ino (int device, const char *path); /* (device, path) int device; const char *path; */
+/* ulix.c:5728:OF */ extern int mx_get_free_inodes_entry (void); /* () */
+/* ulix.c:5735:OF */ extern int mx_get_free_status_entry (void); /* () */
+/* ulix.c:5742:NF */ extern int mx_open (int device, const char *path, int oflag); /* (device, path, oflag) int device; const char *path; int oflag; */
+/* ulix.c:5815:NF */ extern int mx_close (int mfd); /* (mfd) int mfd; */
+/* ulix.c:5843:NF */ extern int mx_reopen (int mfd); /* (mfd) int mfd; */
+/* ulix.c:5857:NF */ extern int mx_sync (int device, int mfd); /* (device, mfd) int device; int mfd; */
+/* ulix.c:5871:NF */ extern int mx_lseek (int mfd, int offset, int whence); /* (mfd, offset, whence) int mfd; int offset; int whence; */
+/* ulix.c:5889:NF */ extern int mx_read (int mfd, void *buf, int nbyte); /* (mfd, buf, nbyte) int mfd; void *buf; int nbyte; */
+/* ulix.c:5943:NF */ extern int fileblocktozone (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
+/* ulix.c:5994:NF */ extern int mx_write (int mfd, void *buf, int nbyte); /* (mfd, buf, nbyte) int mfd; void *buf; int nbyte; */
+/* ulix.c:6049:NF */ extern int mx_create_new_zone (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
+/* ulix.c:6151:NF */ extern int mx_creat_empty_file (int device, const char *path, int mode); /* (device, path, mode) int device; const char *path; int mode; */
+/* ulix.c:6165:NF */ extern boolean mx_file_exists (int device, const char *path); /* (device, path) int device; const char *path; */
+/* ulix.c:6170:NF */ extern boolean mx_file_is_directory (int device, const char *path); /* (device, path) int device; const char *path; */
+/* ulix.c:6179:NF */ extern int mx_link (int device, const char *path1, const char *path2); /* (device, path1, path2) int device; const char *path1; const char *path2; */
+/* ulix.c:6199:NF */ extern int mx_unlink (int device, const char *path); /* (device, path) int device; const char *path; */
+/* ulix.c:6293:NF */ extern int mx_symlink (int device, char *path1, char *path2); /* (device, path1, path2) int device; char *path1; char *path2; */
+/* ulix.c:6307:NF */ extern int mx_ftruncate (int mfd, int length); /* (mfd, length) int mfd; int length; */
+/* ulix.c:6342:NF */ extern void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode); /* (device, blockno, inode) int device; int blockno; struct int_minix2_inode *inode; */
+/* ulix.c:6363:NF */ extern int mx_mkdir (int device, const char *path, int mode); /* (device, path, mode) int device; const char *path; int mode; */
+/* ulix.c:6399:NF */ extern int mx_rmdir (int device, const char *fullpath, const char *path); /* (device, fullpath, path) int device; const char *fullpath; const char *path; */
+/* ulix.c:6433:NF */ extern boolean mx_directory_is_empty (int device, const char *path); /* (device, path) int device; const char *path; */
+/* ulix.c:6442:NF */ extern int mx_stat (int device, const char *path, struct stat *buf); /* (device, path, buf) int device; const char *path; struct stat *buf; */
+/* ulix.c:6456:NF */ extern int mx_getdent (int device, const char *path, int index, struct dir_entry *buf); /* (device, path, index, buf) int device; const char *path; int index; struct dir_entry *buf; */
+/* ulix.c:6476:NF */ extern int count_zeros (byte *block, int maxcount); /* (block, maxcount) byte *block; int maxcount; */
+/* ulix.c:6489:NF */ extern void mx_diskfree (struct diskfree_query *query); /* (query) struct diskfree_query *query; */
+/* ulix.c:6532:NF */ extern int dev_open (const char *path, int oflag); /* (path, oflag) const char *path; int oflag; */
+/* ulix.c:6567:NF */ extern int dev_close (int fd); /* (fd) int fd; */
+/* ulix.c:6576:NF */ extern int dev_read (int fd, char *buf, int nbyte); /* (fd, buf, nbyte) int fd; char *buf; int nbyte; */
+/* ulix.c:6616:NF */ extern int dev_write (int fd, char *buf, int nbyte); /* (fd, buf, nbyte) int fd; char *buf; int nbyte; */
+/* ulix.c:6661:NF */ extern int dev_lseek (int fd, int offset, int whence); /* (fd, offset, whence) int fd; int offset; int whence; */
+/* ulix.c:6679:NF */ extern long int dev_size (int dev); /* (dev) int dev; */
+/* ulix.c:6690:NF */ extern int dev_stat (const char *path, struct stat *buf); /* (path, buf) const char *path; struct stat *buf; */
+/* ulix.c:6718:NF */ extern int dev_getdent (const char *path, int index, struct dir_entry *buf); /* (path, index, buf) const char *path; int index; struct dir_entry *buf; */
+/* ulix.c:6726:NF */ extern word makedev (byte major, byte minor); /* (major, minor) byte major; byte minor; */
+/* ulix.c:6727:NF */ extern byte devmajor (word device); /* (device) word device; */
+/* ulix.c:6728:NF */ extern byte devminor (word device); /* (device) word device; */
+/* ulix.c:6730:NF */ extern void readblock (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
+/* ulix.c:6748:NF */ extern void writeblock_raw (int device, int blockno, char *buffer, char flag); /* (device, blockno, buffer, flag) int device; int blockno; char *buffer; char flag; */
+/* ulix.c:6763:NF */ extern void writeblock (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
+/* ulix.c:6767:NF */ extern int buffer_read (int dev, int blockno, char *block); /* (dev, blockno, block) int dev; int blockno; char *block; */
+/* ulix.c:6793:NF */ extern int buffer_write (int dev, int blockno, char *block, char dirtyflag); /* (dev, blockno, block, dirtyflag) int dev; int blockno; char *block; char dirtyflag; */
+/* ulix.c:6877:NF */ extern void buffer_sync (boolean lock_buffer); /* (lock_buffer) boolean lock_buffer; */
+/* ulix.c:6891:NF */ extern boolean buffer_contains (int dev, int blockno); /* (dev, blockno) int dev; int blockno; */
+/* ulix.c:6904:NF */ extern int serial_disk_enter (int pid, short int direction, uint secno, uint address); /* (pid, direction, secno, address) int pid; short int direction; uint secno; uint address; */
+/* ulix.c:6922:NF */ extern void serial_disk_send_sector_number (uint secno); /* (secno) uint secno; */
+/* ulix.c:6929:OF */ extern int serial_disk_non_blocking_rw (void); /* () */
+/* ulix.c:6969:NF */ extern void readblock_nb_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
+/* ulix.c:6975:NF */ extern void writeblock_nb_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
+/* ulix.c:6981:OF */ static int uart2getc (void); /* () */
+/* ulix.c:6987:NF */ extern void serial_hard_disk_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:7008:OF */ extern int serial_disk_blocking_rw (void); /* () */
+/* ulix.c:7075:NF */ extern void readblock_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
+/* ulix.c:7081:NF */ extern void writeblock_serial (int secno, char *buf); /* (secno, buf) int secno; char *buf; */
+/* ulix.c:7087:NF */ static void repeat_inportsl (int port, void *addr, int cnt); /* (port, addr, cnt) int port; void *addr; int cnt; */
+/* ulix.c:7095:NF */ static void repeat_outportsl (int port, void *addr, int cnt); /* (port, addr, cnt) int port; void *addr; int cnt; */
+/* ulix.c:7103:NF */ extern void readsector_hd (int hd, int sector, char *buffer); /* (hd, sector, buffer) int hd; int sector; char *buffer; */
+/* ulix.c:7161:NF */ extern void writesector_hd (int hd, int sector, char *buffer); /* (hd, sector, buffer) int hd; int sector; char *buffer; */
+/* ulix.c:7226:NF */ extern void readblock_hd (int hd, int blockno, char *buffer); /* (hd, blockno, buffer) int hd; int blockno; char *buffer; */
+/* ulix.c:7231:NF */ extern void writeblock_hd (int hd, int blockno, char *buffer); /* (hd, blockno, buffer) int hd; int blockno; char *buffer; */
+/* ulix.c:7236:NF */ extern void ide_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:7259:OF */ extern void ide_delay (void); /* () */
+/* ulix.c:7263:NF */ extern int idewait (int checkerr); /* (checkerr) int checkerr; */
+/* ulix.c:7274:OF */ extern int idewait_data (void); /* () */
+/* ulix.c:7285:OF */ extern void ata_init (void); /* () */
+/* ulix.c:7320:NF */ extern void fdc_out (byte data); /* (data) byte data; */
+/* ulix.c:7330:OF */ extern int fdc_getresults (void); /* () */
+/* ulix.c:7347:NF */ extern void outb_delay (word __port, byte __value); /* (__port, __value) word __port; byte __value; */
+/* ulix.c:7356:NF */ extern byte inb_delay (word __port); /* (__port) word __port; */
+/* ulix.c:7366:NF */ extern void udelay (int us); /* (us) int us; */
+/* ulix.c:7370:NF */ extern void sleep_ticks (uint ticks); /* (ticks) uint ticks; */
+/* ulix.c:7377:NF */ extern int fdc_command (int cmd, int drive, int track, int sector); /* (cmd, drive, track, sector) int cmd; int drive; int track; int sector; */
+/* ulix.c:7475:OF */ extern void fdc_mode (void); /* () */
+/* ulix.c:7482:OF */ extern void fdc_sleep (void); /* () */
+/* ulix.c:7504:OF */ extern void fdc_wakeup (void); /* () */
+/* ulix.c:7509:NF */ extern void floppy_handler (context_t *r); /* (r) context_t *r; */
+/* ulix.c:7518:OF */ extern void fdc_timer (void); /* () */
+/* ulix.c:7534:OF */ extern int wait_fdc_interrupt (void); /* () */
+/* ulix.c:7547:OF */ extern int fdc_seek (void); /* () */
+/* ulix.c:7576:NF */ extern int fdc_read_sector (int device, int block, char *buffer); /* (device, block, buffer) int device; int block; char *buffer; */
+/* ulix.c:7610:NF */ extern int fdc_write_sector (int device, int block, char *buffer); /* (device, block, buffer) int device; int block; char *buffer; */
+/* ulix.c:7639:NF */ extern void readblock_fd (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
+/* ulix.c:7644:NF */ extern void writeblock_fd (int device, int blockno, char *buffer); /* (device, blockno, buffer) int device; int blockno; char *buffer; */
+/* ulix.c:7649:OF */ extern void fdc_reset (void); /* () */
+/* ulix.c:7670:OF */ extern int fdc_recalibrate (void); /* () */
+/* ulix.c:7703:OF */ extern void fdc_init (void); /* () */
+/* ulix.c:7728:NF */ extern int fdc_map_type (int t); /* (t) int t; */
+/* ulix.c:7737:NF */ extern int u_kill (int pid, int signo); /* (pid, signo) int pid; int signo; */
+/* ulix.c:7849:NF */ extern sighandler_t u_signal (int sig, sighandler_t func); /* (sig, func) int sig; sighandler_t func; */
+/* ulix.c:7861:NF */ extern boolean fileexists (char *abspath); /* (abspath) char *abspath; */
+/* ulix.c:7866:NF */ extern boolean check_access (char *path, word euid, word egid, word mode); /* (path, euid, egid, mode) char *path; word euid; word egid; word mode; */
+/* ulix.c:7913:NF */ extern boolean check_perms (short int what, word req_mode, word perms); /* (what, req_mode, perms) short int what; word req_mode; word perms; */
+/* ulix.c:7924:NF */ extern int u_setuid (word uid); /* (uid) word uid; */
+/* ulix.c:7948:NF */ extern int u_setgid (word gid); /* (gid) word gid; */
+/* ulix.c:7972:NF */ extern int u_seteuid (word uid); /* (uid) word uid; */
+/* ulix.c:7995:NF */ extern int u_setegid (word gid); /* (gid) word gid; */
+/* ulix.c:8018:NF */ extern int u_login (word uid, char *pass); /* (uid, pass) word uid; char *pass; */
+/* ulix.c:8052:NF */ extern int u_chown (const char *path, short int owner, short int group); /* (path, owner, group) const char *path; short int owner; short int group; */
+/* ulix.c:8072:NF */ extern int u_chmod (const char *path, word mode); /* (path, mode) const char *path; word mode; */
+/* ulix.c:8098:NF */ extern int mx_chown (int device, const char *path, short int owner, short int group); /* (device, path, owner, group) int device; const char *path; short int owner; short int group; */
+/* ulix.c:8102:NF */ extern int mx_chmod (int device, const char *path, word mode); /* (device, path, mode) int device; const char *path; word mode; */
+/* ulix.c:8106:NF */ extern int mx_chinode (int device, const char *path, short int owner, short int group, short int mode); /* (device, path, owner, group, mode) int device; const char *path; short int owner; short int group; short int mode; */
+/* ulix.c:8127:NF */ static void printchar (char **str, int c); /* (str, c) char **str; int c; */
+/* ulix.c:8145:NF */ static int prints (char **out, const char *string, int width, int pad); /* (out, string, width, pad) char **out; const char *string; int width; int pad; */
+/* ulix.c:8164:NF */ static int printi (char **out, int i, int b, int sg, int width, int pad, int letbase); /* (out, i, b, sg, width, pad, letbase) char **out; int i; int b; int sg; int width; int pad; int letbase; */
+/* ulix.c:8184:NF */ static int print (char **out, int *varg); /* (out, varg) char **out; int *varg; */
+/* ulix.c:8219:NF */ extern int printf (const char *format, ...); /* (format) const char *format; */
+/* ulix.c:8223:NF */ extern int sprintf (char *out, const char *format, ...); /* (out, format) char *out; const char *format; */
+/* ulix.c:8232:NF */ extern int debug_printf (const char *format, ...); /* (format) const char *format; */
+/* ulix.c:8235:OF */ extern void ksh_command_test (void); /* () */
+/* ulix.c:8253:OF */ extern void ksh_command_mem (void); /* () */
+/* ulix.c:8281:OF */ extern void ksh_command_time (void); /* () */
+/* ulix.c:8287:OF */ extern void ksh_command_uname (void); /* () */
+/* ulix.c:8289:OF */ extern void ksh_command_div0 (void); /* () */
+/* ulix.c:8293:OF */ extern void ksh_command_hexdump (void); /* () */
+/* ulix.c:8300:OF */ extern void ksh_command_ps (void); /* () */
+/* ulix.c:8317:NF */ extern void ksh_print_queue (char *name, blocked_queue *bq); /* (name, bq) char *name; blocked_queue *bq; */
+/* ulix.c:8327:OF */ extern void ksh_command_queues (void); /* () */
+/* ulix.c:8340:OF */ extern void ksh_command_locks (void); /* () */
+/* ulix.c:8348:OF */ extern void ksh_command_inode (void); /* () */
+/* ulix.c:8361:OF */ extern void ksh_command_lsof (void); /* () */
+/* ulix.c:8371:OF */ extern void ksh_command_longhelp (void); /* () */
+/* ulix.c:8393:NF */ extern void ksh_run_command (char *s); /* (s) char *s; */
+/* ulix.c:8448:OF */ extern void statusline_red (void); /* () */
+/* ulix.c:8453:OF */ extern void statusline_blue (void); /* () */
+/* ulix.c:8459:OF */ extern void kernel_shell (void); /* () */
+/* ulix.c:8490:OF */ extern void print_page_directory (void); /* () */
+/* ulix.c:8506:NF */ extern void printbitsandhex (uint i); /* (i) uint i; */
+/* ulix.c:8508:NF */ extern void hexdump (uint startval, uint endval); /* (startval, endval) uint startval; uint endval; */
+/* ulix.c:8528:NF */ extern void ksh_print_page_table_helper (unsigned int sta, unsigned int end, unsigned int used); /* (sta, end, used) unsigned int sta; unsigned int end; unsigned int used; */
+/* ulix.c:8535:OF */ extern void ksh_print_page_table (void); /* () */
+/* ulix.c:8611:NF */ extern void splitpath (const char *path, char *dirname, char *basename); /* (path, dirname, basename) const char *path; char *dirname; char *basename; */
+/* ulix.c:8637:NF */ extern char *basename (char *path); /* (path) char *path; */
+/* ulix.c:8642:NF */ extern char *dirname (char *path); /* (path) char *path; */
+/* ulix.c:8647:NF */ extern size_t strlen (const char *str); /* (str) const char *str; */
+/* ulix.c:8653:NF */ extern int strcmp (const char *s1, const char *s2); /* (s1, s2) const char *s1; const char *s2; */
+/* ulix.c:8663:NF */ extern int strncmp (const char *s1, const char *s2, uint n); /* (s1, s2, n) const char *s1; const char *s2; uint n; */
+/* ulix.c:8675:NF */ extern char *strcpy (char *dest, const char *src); /* (dest, src) char *dest; const char *src; */
+/* ulix.c:8681:NF */ extern char *strncpy (char *dest, const char *src, size_t count); /* (dest, src, count) char *dest; const char *src; size_t count; */
+/* ulix.c:8693:NF */ extern int atoi (char *s); /* (s) char *s; */
+/* ulix.c:8702:NF */ extern int atoi8 (char *s); /* (s) char *s; */
+/* ulix.c:8711:NF */ extern void *memcpy (void *dest, const void *src, size_t count); /* (dest, src, count) void *dest; const void *src; size_t count; */
+/* ulix.c:8720:NF */ extern void *memset (void *dest, char val, size_t count); /* (dest, val, count) void *dest; char val; size_t count; */
+/* ulix.c:8726:NF */ extern word *memsetw (word *dest, word val, size_t count); /* (dest, val, count) word *dest; word val; size_t count; */
+/* ulix.c:8732:OF */ extern void main (void); /* () */

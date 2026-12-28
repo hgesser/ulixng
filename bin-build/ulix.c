@@ -42,6 +42,9 @@ v0.11  2014/04/23  Filesystem code is complete, buffer cache also used for
                    mutex_* functions.
 v0.12  2014/08/19  Code is complete for the first public release.
 v0.13  2015/09/02  Modified version (error fixes).
+v0.14  2026/12/28  Works with current versions of gcc, nasm and qemu and in
+                   virtual machines. Many error fixes (scheduler, hardware
+                   access, paging, signals, Minix filesystem).
 */
 // old line comment removed
 #define MAX_ADDRESS MEM_SIZE-1       // last valid physical address
@@ -511,8 +514,8 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define QUERY_EGID 3
 #define __NR_query_ids 524
 // old line comment removed
-#define UNAME "Ulix-i386 0.13"
-#define BUILDDATE "Mon Dec 28 12:50:05 CET 2026"
+#define UNAME "Ulix-i386 0.14"
+#define BUILDDATE "Mon Dec 28 13:47:39 CET 2026"
 // old line comment removed
 #define asm __asm__
 // old line comment removed

@@ -1,6 +1,6 @@
 # Ulix-NG: Ulix for current tools and virtual machines
 
-This is a fork of [Ulix](https://github.com/hgesser/ulix). The original version had to be compiled with gcc 4.4 and only ran in old qemu versions. This version
+This is a fork of [Ulix](https://github.com/hgesser/ulix). The original version had to be compiled with gcc 4.4 and only ran in old qemu versions. This version (0.14)
 
 * can be built with current versions of gcc, binutils, nasm and Python 3,
 * boots in current versions of qemu,
@@ -32,7 +32,7 @@ Two users are logged in automatically: esser on the first console, root on the s
 * **Linux (Debian/Ubuntu):** `apt install texlive-xetex texlive-latex-extra texlive-fonts-extra texlive-lang-german texlive-bibtex-extra`
 * **macOS:** MacTeX or a full TeX Live installation
 
-`ulix-book.pdf` is the original edition of 2015. It does not contain the changes of Ulix-NG.
+`ulix.pdf` is the second edition (12/2026, Ulix 0.14); `ulix-book.pdf` is the first edition of 2015 (Ulix 0.13). It does not contain the changes of Ulix-NG.
 
 ## Other virtual machines
 
