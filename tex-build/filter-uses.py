@@ -14,6 +14,23 @@ asmmode = False
 breakmode = False
 nosyntaxmode = False
 
+output = []
+chunkstart = None    # position of the header line of the current code chunk
+
+# No page breaks after the header and the first line of a code chunk, before its
+# last line, and before lines which only contain a closing brace: such single
+# lines at the top or bottom of a page look ugly.
+def keep_lines (first, last):
+  code = [first]
+  for i in range (first + 1, last + 1):       # ignore invisible index entries
+    if output[i].strip () != "" and not output[i].startswith (r"\nwindexdefn"):
+      code.append (i)
+  for n in range (len (code) - 1):
+    brace = sub (r"\\Orange|[{}\\;\s]", "", output[code[n+1]]) == ""
+    if n < 2 or n == len (code) - 2 or brace:
+      for i in range (code[n], code[n+1]):    # including empty lines in between
+        output[i] = output[i] + r"\nwkeep{}"
+
 sys.stdin.reconfigure (encoding="utf-8")
 sys.stdout.reconfigure (encoding="utf-8")
 
@@ -39,6 +56,9 @@ for line in sys.stdin:
 
   if "nwendcode" in line:
     codemode = False
+    if chunkstart is not None:
+      keep_lines (chunkstart, len (output) - 1)
+      chunkstart = None
 
   if breakmode and "nwindexdefn" in line:
     line = sub (r"\\nwindexdefn", r"\\pagebreak\\nwindexdefn", line)
@@ -75,9 +95,13 @@ for line in sys.stdin:
   
   if "nwenddeflinemarkup" in line:
     codemode = True
+    chunkstart = len (output)
       
   if deletemode and "nwidentuses" in line:
     line = sub (r"nwidentuses.*nwindexuse", r"nwindexuse", line)
     deletemode = False
   
+  output.append (line)
+
+for line in output:
   print (line)

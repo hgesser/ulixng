@@ -161,7 +161,8 @@ I'll try to avoid such incompatible changes in the future.}%
     \parskip-1.5pt \parindent\z@ \parfillskip\@flushglue
   \linewidth\codehsize
     \@@par
-    \def\par{\leavevmode\null \@@par \penalty\nwcodepenalty}%
+    \def\par{\leavevmode\null \@@par
+      \ifnw@keep \global\nw@keepfalse \penalty\@M \else \penalty\nwcodepenalty \fi}%
     \obeylines
     \@noligs   \ifx\verbatim@nolig@list\undefined\else
                  \let\do=\nw@makeother \verbatim@nolig@list \do@noligs\`
@@ -184,6 +185,9 @@ I'll try to avoid such incompatible changes in the future.}%
   \def\nwopt@hugecode{\let\nowebsize=\huge}
   \def\nwopt@Hugecode{\let\nowebsize=\Huge}
 \newcount\nwcodepenalty  \nwcodepenalty=\@highpenalty
+% \nwkeep: no page break after this line of code (inserted by filter-uses.py)
+\newif\ifnw@keep
+\def\nwkeep{\global\nw@keeptrue}
 \def\nw@makeother#1{\catcode`#1=12 }
 \def\nwbegindocs#1{\ifvmode\noindent\fi}
 \let\nwenddocs=\relax
@@ -225,7 +229,8 @@ I'll try to avoid such incompatible changes in the future.}%
 }
 \def\nw@laterfilename#1{\endgroup\clearpage \markboth{#1}{#1}}
 \let\nwfilename=\@gobble
-\def\nwcodecomment#1{\@@par\penalty\nwcodepenalty
+\def\nwcodecomment#1{\@@par
+    \ifnw@keep \global\nw@keepfalse \penalty\@M \else \penalty\nwcodepenalty \fi
     \if@firstnwcodecomment
       \vskip\nwcodecommentsep\penalty\nwcodepenalty\@firstnwcodecommentfalse
     \fi%
@@ -725,7 +730,8 @@ I'll try to avoid such incompatible changes in the future.}%
 \def\nwidentdefs#1{% list of index pairs
   \ifnw@hideunuseddefs\nwix@totaluses{#1}\else\nwix@listcount{#1}\fi
   \ifnum\nwix@counter>0
-    \nwcodecomment{\@nwlangdepdfs:}%
+    {\nwcodepenalty=\@M \nwcodecomment{\@nwlangdepdfs:}}%
+    \@firstnwcodecommentfalse \nwkeep  % no page break after "Defines:"
     {\def\\##1{\nwix@id@uses ##1}#1}%
   \fi}
 \newif\ifnw@hideunuseddefs\nw@hideunuseddefsfalse
