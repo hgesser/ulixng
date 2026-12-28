@@ -32,7 +32,12 @@ Two users are logged in automatically: esser on the first console, root on the s
 * **Linux (Debian/Ubuntu):** `apt install texlive-xetex texlive-latex-extra texlive-fonts-extra texlive-lang-german texlive-bibtex-extra`
 * **macOS:** MacTeX or a full TeX Live installation
 
-`ulix.pdf` is the second edition (12/2026, Ulix 0.14); `ulix-book.pdf` is the first edition of 2015 (Ulix 0.13). It does not contain the changes of Ulix-NG.
+The repository contains both editions of the book:
+
+* [ulix-book-v2.pdf](ulix-book-v2.pdf): second edition (12/2026, Ulix 0.14)
+* [old/ulix-book-v1.pdf](old/ulix-book-v1.pdf): first edition (09/2015, Ulix 0.13), without the changes of Ulix-NG
+
+`make pdf` does not change these files. To update the PDF of the second edition, copy the new `ulix.pdf` to `ulix-book-v2.pdf`.
 
 ## Other virtual machines
 
@@ -64,7 +69,7 @@ Your options are ...
 * [Ulix Development Blog](http://hgesser.de/ulix/)
 * Ulix Source Code (released under the GPL, version 3, on this GitHub page)
 * The [Wiki](https://github.com/hgesser/ulix/wiki) (here on GitHub)
-* [The Ulix Book](http://ulixos.org/doc/ulix-book-0.13.pdf) (Hans-Georg Eßer and Felix Freiling: The Design and Implementation of the Ulix Operating System, 708 pages, September 2015)
+* [The Ulix Book](ulix-book-v2.pdf) (Hans-Georg Eßer and Felix Freiling: The Design and Implementation of the Ulix Operating System, second edition, 746 pages, December 2026); [first edition](old/ulix-book-v1.pdf) (708 pages, September 2015)
 * [Development VM](https://www.dropbox.com/s/3x3iwzvygecivf6/Ulix-0.13-Debian.ova?dl=1) (OVA format, tested with VirtualBox, Debian-based, 1 GByte, expands to ca. 3 GByte)
 * the full list of publications about Ulix (on the [http://ulixos.org/](http://ulixos.org/) page)
 * lecture notes of Ulix-based courses (on the [http://ulixos.org/](http://ulixos.org/) page) 
