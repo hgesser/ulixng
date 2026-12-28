@@ -562,7 +562,7 @@ Erlangen, September 2015
 
 \mtcsetfeature{partlot}{pagestyle}% 
 
-\softpagebreak
+\pagebreak
 \addcontentsline{toc}{chapter}{List of Tables}
 \renewcommand\listtablename{\protect\raggedleft\normalfont\sffamily\fontsize{30pt}{36pt}\selectfont List of Tables \\}
 \setlength{\cfttabnumwidth}{1.2cm}
