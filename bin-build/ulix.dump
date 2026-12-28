@@ -25809,12 +25809,10 @@ c01141f0:	6e                   	outs   dx,BYTE PTR ds:[esi]
 c01141f1:	20 44 65 63          	and    BYTE PTR [ebp+eiz*2+0x63],al
 c01141f5:	20 32                	and    BYTE PTR [edx],dh
 c01141f7:	38 20                	cmp    BYTE PTR [eax],ah
-c01141f9:	31 33                	xor    DWORD PTR [ebx],esi
-c01141fb:	3a 34 37             	cmp    dh,BYTE PTR [edi+esi*1]
-c01141fe:	3a 33                	cmp    dh,BYTE PTR [ebx]
-c0114200:	39 20                	cmp    DWORD PTR [eax],esp
-c0114202:	43                   	inc    ebx
-c0114203:	45                   	inc    ebp
+c01141f9:	31 34 3a             	xor    DWORD PTR [edx+edi*1],esi
+c01141fc:	31 34 3a             	xor    DWORD PTR [edx+edi*1],esi
+c01141ff:	33 39                	xor    edi,DWORD PTR [ecx]
+c0114201:	20 43 45             	and    BYTE PTR [ebx+0x45],al
 c0114204:	54                   	push   esp
 c0114205:	20 32                	and    BYTE PTR [edx],dh
 c0114207:	30 32                	xor    BYTE PTR [edx],dh

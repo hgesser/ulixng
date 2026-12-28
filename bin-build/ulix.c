@@ -1,7 +1,7 @@
 // old line comment removed
 /*
 Copyright (c) 2008-2015 Felix Freiling, University of Erlangen-Nürnberg, Germany
-Copyright (c) 2011-2015 Hans-Georg Eßer, University of Erlangen-Nürnberg, Germany
+Copyright (c) 2011-2026 Hans-Georg Eßer, University of Erlangen-Nürnberg, Germany
 
 This program is free software: you can redistribute it and/or modify it under 
 the terms of the GNU General Public License as published by the Free Software 
@@ -515,7 +515,7 @@ enum { MX_SB_NINODES, MX_SB_NZONES, MX_SB_IMAP_BLOCKS, MX_SB_ZMAP_BLOCKS,
 #define __NR_query_ids 524
 // old line comment removed
 #define UNAME "Ulix-i386 0.14"
-#define BUILDDATE "Mon Dec 28 13:47:39 CET 2026"
+#define BUILDDATE "Mon Dec 28 14:14:39 CET 2026"
 // old line comment removed
 #define asm __asm__
 // old line comment removed
