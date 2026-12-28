@@ -8,16 +8,16 @@ void waste_time ();
 
 int main (int argc, char* argv[]) {
   int i;
+  signal (5, handler1);   // register handler 1
+  signal (6, handler2);   // register handler 2 (both are inherited by the child)
   int pid = fork ();
   int esp;
 
   if (pid == 0)
   
   { // child
-    int testcount;
+    int testcount = 0;
     printf ("[child: %d, receives signals]\n", getpid());
-    signal (5, handler1);   // register handler 1
-    signal (6, handler2);   // register handler 2
     for (i = 0; i<40; i++) {
       testcount++;
       //COPY_ESP_TO_VAR (esp);

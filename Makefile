@@ -1,26 +1,24 @@
 all: tools bin
 
 pdf: ulix-book.nw
-	make -C tex-build
+	$(MAKE) -C tex-build
 
 bin: ulix-book.nw
-	make -C bin-build
+	$(MAKE) -C bin-build
 
-run:
-	make -C bin-build run
-
-runs:
-	make -C bin-build runs
+run runs emulate nolog vm-disks:
+	$(MAKE) -C bin-build $@
 
 tools: ulix-book.nw
-	make -C lib-build
+	$(MAKE) -C lib-build
 
 clean:
-	make -C lib-build clean
-	make -C bin-build clean
-	make -C tex-build clean
-	make -C libtex-build clean
+	$(MAKE) -C lib-build clean
+	$(MAKE) -C bin-build clean
+	$(MAKE) -C tex-build clean
 
+# create a new root disk (deletes all changes made from inside Ulix)
 mkfs:
-	ssh -p 2222 localhost "/sbin/mkfs.minix -2 bin-build/minixdata.img; sync"
+	$(MAKE) -C lib-build clean-image
 
+.PHONY: all pdf bin run runs emulate nolog vm-disks tools clean mkfs

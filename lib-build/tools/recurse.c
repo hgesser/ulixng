@@ -12,7 +12,7 @@ int main (int argc, char* argv[]) {
 int recurse (int level) {
   COPY_ESP_TO_VAR (esp);
   printf ("recursing: level = %d, esp = 0x%x\n", level, esp);
-  recurse (level+1);
+  return recurse (level+1);
 }
 
 

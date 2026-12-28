@@ -5,8 +5,8 @@ int use_locks;
 pthread_t t1, t2, t3;
 pthread_mutex_t mut;
 
-int adder_finished = false;
-int subber_finished = false;
+volatile int adder_finished = false;
+volatile int subber_finished = false;
 
 void output ();
 void add ();

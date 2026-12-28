@@ -1,62 +1,40 @@
-UNAME_S := $(shell uname -s)
-
-ifeq ($(UNAME_S),Linux)
-  OS=Linux
-  LD=ld
-  CC=/usr/bin/gcc-4.4
-  OBJDUMP=objdump
-endif
-
-ifeq ($(UNAME_S),Darwin)
-  OS=MacOS
-  LD=/usr/cross/bin/i586-elf-ld
-  CC=/usr/cross/bin/i586-elf-gcc
-  OBJDUMP=/usr/cross/bin/i586-elf-objdump
-endif
-
-NOWEBFILE=../ulix-book.nw
-
-CCOPTIONS=-nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer -fno-function-cse -nostartfiles -mtune=i386 -momit-leaf-frame-pointer -O0
-CCASMOPTIONS=-fverbose-asm -masm=intel
-LDOPTIONS=-static -s
-
 all: build
 
-build: extract compile image
+include ../toolchain.mk
+
+NOWEBFILE=../ulix-book.nw
+ROOTDISK=../bin-build/minixdata.img
+MINIXFS=$(PYTHON) minixfs.py
+
+build: check-toolchain extract compile image
 
 extract:
-	notangle -L -Rulixlib.c < $(NOWEBFILE) > ulixlib.c  ; true
-	notangle -L -Rulixlib.h < $(NOWEBFILE) > ulixlib.h  ; true
+	notangle -L -Rulixlib.c $(NOWEBFILE) | \
+	  sed 's/^#line .*/\/\/ old line comment removed/' > ulixlib.c
+	notangle -L -Rulixlib.h $(NOWEBFILE) | \
+	  sed 's/^#line .*/\/\/ old line comment removed/' > ulixlib.h
 
-compile:
-	$(CC) $(CCOPTIONS) -g $(CCTESTOPTIONS) -c ulixlib.c
-	$(CC) $(CCOPTIONS) $(CCTESTOPTIONS) -c init.c
+compile: extract
+	$(COMPILE) -o ulixlib.o ulixlib.c
+	$(COMPILE) -o init.o init.c
 	# link it with linker script "process.ld"
-	$(LD) $(LDOPTIONS) -T process.ld -o init init.o ulixlib.o
-	touch tools/*.c
-	make -C tools
+	$(LD) $(LDFLAGS) -s -T process.ld -o init init.o ulixlib.o
+	$(MAKE) -C tools
 
-image:
-ifeq ($(OS),Linux)
-	sudo mount -o loop ../bin-build/minixdata.img ../mountpoint
-	cp init ../mountpoint/
-	sudo umount ../mountpoint
-endif
-ifeq ($(OS),MacOS)
-	ssh -p 2222 localhost "cp ~/ulix/bin-build/minixdata.img /tmp/; mount /mnt/minix; sudo cp -a ~esser/ulix/lib-build/init /mnt/minix/; sync; sudo cp -rp ~esser/ulix/lib-build/diskfiles/* /mnt/minix/; umount /mnt/minix; sync; cp /tmp/minixdata.img ~/ulix/bin-build/; sync"
-endif
+# copy init and the contents of diskfiles/ to the root disk
+image: compile
+	$(MINIXFS) $(ROOTDISK) put init /init
+	$(MINIXFS) $(ROOTDISK) sync diskfiles
 
-clean-image:
-	ssh -p 2222 localhost "dd if=/dev/zero of=/tmp/minixdata.img bs=1k count=1440; /sbin/mkfs.minix -2 /tmp/minixdata.img; mount /mnt/minix; cp ~/ulix/lib-build/init /mnt/minix/; sync; sudo cp -rp ~/ulix/lib-build/diskfiles/* /mnt/minix/; umount /mnt/minix; sync; cp /tmp/minixdata.img ~/ulix/bin-build/; sync"
-
-
-tex:
-	echo Making PDF file
-	noweave -autodefs c -latex -index -delay $(NOWEBFILE) > ulixlib.tex
-	pdflatex ulixlib.tex
-	makeindex ulixlib
-	pdflatex ulixlib.tex
+# same, but start with an empty filesystem
+clean-image: extract compile
+	$(MINIXFS) $(ROOTDISK) mkfs 1440
+	$(MINIXFS) $(ROOTDISK) mkdir /dev /mnt /root /tmp
+	$(MINIXFS) $(ROOTDISK) put init /init
+	$(MINIXFS) $(ROOTDISK) sync diskfiles
 
 clean:
-	rm -f ./*.o
+	rm -f ./*.o ./init
+	$(MAKE) -C tools clean
 
+.PHONY: all build extract compile image clean-image clean

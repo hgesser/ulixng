@@ -2306,6 +2306,37 @@ asm ("cli");    // clear interrupt flag
 asm ("sti");    // set interrupt flag
 @
 
+Device drivers often have to switch off the interrupts for a while and must later
+restore the \emph{previous} state (because their caller may already have disabled them).
+Two functions take care of that, and a third one waits for ``the next interrupt'': The
+[[sti]] instruction only takes effect after the instruction that follows it. Thus, if
+[[sti]] and [[hlt]] stand next to each other, no interrupt can slip in between them and
+be missed. All three belong into one [[asm]] statement so that the compiler cannot
+separate them.
+
+%nouse
+<<function prototypes>>=
+uint irq_save ();                 // disable interrupts, return old EFLAGS
+void irq_restore (uint eflags);   // restore EFLAGS (including interrupt flag)
+void wait_for_interrupt ();       // sleep until next interrupt; returns with IF=0
+@
+
+<<function implementations>>=
+uint irq_save () {
+  uint eflags;
+  asm volatile ("pushfl; popl %0; cli" : "=r"(eflags) : : "memory");
+  return eflags;
+}
+
+void irq_restore (uint eflags) {
+  asm volatile ("pushl %0; popfl" : : "r"(eflags) : "memory", "cc");
+}
+
+void wait_for_interrupt () {
+  asm volatile ("sti; hlt; cli" : : : "memory");
+}
+@ %def irq_save irq_restore wait_for_interrupt
+
 
 
 \section{The User Mode Library}
@@ -4301,7 +4332,7 @@ exist, it makes no sense to reinvent the wheel.
 
 \section{GRUB Loads the \UlixI{} Kernel}
 
-We will use a FAT-formatted GRUB boot floppy disk ([[ulix-fd0.img]]) onto 
+We will use a FAT-formatted GRUB boot floppy disk ([[ulixboot.img]]) onto 
 which we copy the 
 \UlixI{} kernel binary [[ulix.bin]], and we configure the boot loader by 
 placing the following file \path!MENU.LST! in the \path!BOOT/GRUB! subdirectory
@@ -4912,11 +4943,11 @@ gdt_data: dd 0, 0    ; selector 0x00: empty entry
 
           ; code selector 0x08:
           ; base 0x40000000, limit 0xFFFFF, type 10011010, flags 1100
-          db 0x0F, 0xFF, 0, 0, 0, 10011010b, 11001111b, 0x40	
+          db 0xFF, 0xFF, 0, 0, 0, 10011010b, 11001111b, 0x40	
 	
           ; data selector 0x10: 
           ; base 0x40000000, limit 0xFFFFF, type 10010010, flags 1100
-          db 0x0F, 0xFF, 0, 0, 0, 10010010b, 11001111b, 0x40	
+          db 0xFF, 0xFF, 0, 0, 0, 10010010b, 11001111b, 0x40	
 gdt_end:
 @ %def trickgdt
 %END ASM CHUNK
@@ -5044,20 +5075,31 @@ SECTIONS {
   . += virt;
 
   .text : AT(code - virt) { code = .;
-                            *(.text)
+                            *(.text .text.*)
                             *(.rodata*)
                             . = ALIGN(4096); }
 
   .data : AT(data - virt) { data = .;
-                            *(.data)
+                            *(.data .data.*)
                             . = ALIGN(4096); }
 
   .bss  : AT(bss - virt)  { bss = .;
-                            *(COMMON*)
-                            *(.bss*)
+                            *(COMMON)
+                            *(.bss .bss.*)
                             . = ALIGN(4096); }
-  end = .; }
+  end = .;
+
+  /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }
+
+ASSERT (end - virt <= 0x3FF000, "kernel does not fit into the first 4 MByte")
 @ %def phys virt
+
+\noindent
+(Current versions of [[gcc]] generate additional sections, e.\,g.\ [[.eh_frame]] and
+[[.note.gnu.property]]. If we did not discard them, the linker would place them wherever it
+likes, possibly in front of the Multiboot header. The [[ASSERT]] line checks that the
+kernel, including its BSS section, fits into the area that we will map in
+Section~\ref{higher half trick}.)
 
 \noindent
 The file mainly accomplishes two things:
@@ -5964,7 +6006,17 @@ KMAP ( &(video_pt.pds[0xB8]), 0xB8*4096 );   // one page of video RAM
 // enter new table in page directory
 KMAPD ( &(current_pd->ptds[0]), (memaddress) (&video_pt) - 0xC0000000 );
 
-gdt_flush ();
+<<flush the TLB>>
+@
+
+The CPU remembers address translations in the TLB\index{TLB (translation lookaside buffer)},
+so after changing or removing a \emph{present} entry we must tell it to forget the old
+information. Reloading \register{CR3} does that. (Reloading the GDT, as earlier versions of
+\UlixI{} did, has no effect on the TLB. An emulator may forgive this mistake; real hardware
+and virtual machines which use the TLB of the physical CPU need not.)
+
+<<flush the TLB>>=
+asm volatile ("mov %%cr3, %%eax; mov %%eax, %%cr3" : : : "eax", "memory");
 @
 
 
@@ -6241,7 +6293,7 @@ mapped part of the first (virtual) 4~MByte.
 VIDEORAM = 0xD00B8000;
 // remove first page table (including the old video mapping)
 fill_page_table_desc (&current_pd->ptds[0], 0, 0, 0, 0);
-gdt_flush ();
+<<flush the TLB>>
 @
 
 We define a macro which casts [[VIDEORAM]] into a [[word]] pointer which
@@ -6411,10 +6463,11 @@ if (found) {
   return frameid;
 } else {
   <<page replacement: free one frame>>    // will be explained later
-  goto start_find_frame;
-  // return -1;    // never fail
+  if (page_out_failures < 100)  goto start_find_frame;
+  page_out_failures = 0;
+  return -1;       // memory and swap file are full
 }
-@ Note that the function clears a frame if no free one is available---we will explain the code chunk [[<<page replacement: free one frame>>]] in Chapter \ref{sec:page replacement implementation}.
+@ Note that the function clears a frame if no free one is available and only fails if that is not possible, either---we will explain the code chunk [[<<page replacement: free one frame>>]] in Chapter \ref{sec:page replacement implementation}.
 
 We'll add code for releasing a frame: basically we just call
 [[clear_frame]], but we also need to modify [[free_frames]]:
@@ -7170,8 +7223,8 @@ command port. The complete sequence is as follows:
 \end{itemize}
 
 <<remap the interrupts to 32..47>>=
-outportb (IO_PIC_MASTER_CMD,  0x11);  // ICW1: initialize; begin programming
-outportb (IO_PIC_SLAVE_CMD,   0x11);  // ICW1: dito, for PIC2
+outb_delay (IO_PIC_MASTER_CMD,  0x11);  // ICW1: initialize; begin programming
+outb_delay (IO_PIC_SLAVE_CMD,   0x11);  // ICW1: dito, for PIC2
 @
 
 \begin{itemize}
@@ -7188,9 +7241,9 @@ outportb (IO_PIC_SLAVE_CMD,   0x11);  // ICW1: dito, for PIC2
 \end{itemize}
 
 <<remap the interrupts to 32..47>>=
-outportb (IO_PIC_MASTER_DATA, 0x20);  // ICW2 for PIC1: offset 0x20 
+outb_delay (IO_PIC_MASTER_DATA, 0x20);  // ICW2 for PIC1: offset 0x20 
                                       // (remaps 0x00..0x07 -> 0x20..0x27)
-outportb (IO_PIC_SLAVE_DATA,  0x28);  // ICW2 for PIC2: offset 0x28 
+outb_delay (IO_PIC_SLAVE_DATA,  0x28);  // ICW2 for PIC2: offset 0x28 
                                       // (remaps 0x08..0x0f -> 0x28..0x2f)
 @
 
@@ -7209,9 +7262,9 @@ outportb (IO_PIC_SLAVE_DATA,  0x28);  // ICW2 for PIC2: offset 0x28
 \end{itemize}
 
 <<remap the interrupts to 32..47>>=
-outportb (IO_PIC_MASTER_DATA, 0x04);  // ICW3 for PIC1: there's a slave on IRQ 2 
+outb_delay (IO_PIC_MASTER_DATA, 0x04);  // ICW3 for PIC1: there's a slave on IRQ 2 
                                       // (0b00000100 = 0x04)
-outportb (IO_PIC_SLAVE_DATA,  0x02);  // ICW3 for PIC2: your slave ID is 2
+outb_delay (IO_PIC_SLAVE_DATA,  0x02);  // ICW3 for PIC2: your slave ID is 2
 @
 
 \begin{itemize}
@@ -7220,8 +7273,8 @@ outportb (IO_PIC_SLAVE_DATA,  0x02);  // ICW3 for PIC2: your slave ID is 2
 \end{itemize}
 
 <<remap the interrupts to 32..47>>=
-outportb (IO_PIC_MASTER_DATA, 0x01);  // ICW4 for PIC1 and PIC2: 8086 mode
-outportb (IO_PIC_SLAVE_DATA,  0x01);
+outb_delay (IO_PIC_MASTER_DATA, 0x01);  // ICW4 for PIC1 and PIC2: 8086 mode
+outb_delay (IO_PIC_SLAVE_DATA,  0x01);
 @
 
 With the remapping in place we can now create entries for the
@@ -7583,6 +7636,7 @@ push ds
 push es
 push fs
 push gs
+cld       ; gcc expects a cleared direction flag
 push esp  ; pointer to the context_t
 @ % 
 %END ASM CHUNK
@@ -7754,6 +7808,7 @@ void irq_handler (context_t *r) {
   int number = r->int_no - 32;                      // interrupt number
   void (*handler)(context_t *r);                    // type of handler functions
 
+  <<ignore spurious interrupts>>
   if (number >= 8) { 
     outportb (IO_PIC_SLAVE_CMD, END_OF_INTERRUPT);  // notify slave  PIC
   }
@@ -7765,6 +7820,25 @@ void irq_handler (context_t *r) {
   }
 }
 @ %def irq_handler
+
+If an interrupt line drops before the CPU has accepted the interrupt, the PIC reports a
+\emph{spurious interrupt}\index{interrupt!spurious interrupt} with the lowest priority,
+i.\,e.\ number 7 or 15. We recognize it by looking at the PIC's \emph{in-service register}
+(ISR): the corresponding bit is not set, and we must not acknowledge the interrupt.
+
+<<ignore spurious interrupts>>=
+if (number == 7) {
+  outportb (IO_PIC_MASTER_CMD, 0x0b);               // OCW3: read the ISR
+  if (!(inportb (IO_PIC_MASTER_CMD) & 0x80)) return;
+}
+if (number == 15) {
+  outportb (IO_PIC_SLAVE_CMD, 0x0b);
+  if (!(inportb (IO_PIC_SLAVE_CMD) & 0x80)) {
+    outportb (IO_PIC_MASTER_CMD, END_OF_INTERRUPT); // the master did see IRQ 2
+    return;
+  }
+}
+@
 
 As a last step we provide a function
 
@@ -7963,7 +8037,7 @@ fault13: fault_macro_no0  13   ;  General Protection Fault
 fault14: fault_macro_no0  14   ;  Page Fault
 fault15: fault_macro_0    15   ;  (reserved)
 fault16: fault_macro_0    16   ;  Floating Point
-fault17: fault_macro_0    17   ;  Alignment Check
+fault17: fault_macro_no0  17   ;  Alignment Check
 fault18: fault_macro_0    18   ;  Machine Check
 fault19: fault_macro_0    19   ;  (reserved)
 fault20: fault_macro_0    20   ;  (reserved)
@@ -8101,17 +8175,14 @@ If a process was running, the fault handler terminates it:
 
 \index{fault handler!terminate process}\index{process!termination by fault handler}%
 <<fault handler: terminate process>>=
-thread_table[current_task].state = TSTATE_ZOMBIE;
-remove_from_ready_queue (current_task);
 r->ebx = -1;  // exit_ code for this process
 syscall_exit (r);
 @ %
+([[syscall_exit]] removes the process from the ready queue and sets its state. We must not
+do that here as well: Removing an element from a linked list twice destroys the list.)
 Since we have not talked about processes yet, you need not worry
-about the reference to the thread table
-via \verb#thread_table[current_task]# or [[remove_from_ready_queue()]].
-We will explain this function and the thread table data
-structure later, and we will also show what the [[syscall_exit()]]
-function does. You can choose to ignore the complete 
+about this. We will show what the [[syscall_exit()]]
+function does later. You can choose to ignore the complete 
 [[<<fault handler: terminate process>>]] block in the code for now.
 
 A page fault need not be a problem: it often occurs because the
@@ -8669,6 +8740,7 @@ int create_new_address_space (int initial_ram, int initial_stack) {
   addr_space_id id;
   if ( (id = get_free_address_space ()) == -1 )  return -1;    // fail
   address_spaces[id].status    = AS_USED;
+  address_spaces[id].pd        = NULL;      // will be set below
   address_spaces[id].memstart  = BINARY_LOAD_ADDRESS;
   address_spaces[id].memend    = BINARY_LOAD_ADDRESS + initial_ram;
   address_spaces[id].stacksize = initial_stack;
@@ -8867,6 +8939,8 @@ for ( int i = address_spaces[id].memstart / PAGE_SIZE;
       i++ ) {
   release_page (i);
 };
+for (int i = 0;  i < MAX_SWAP_FRAMES;  i++)     // forget its pages in the swap file,
+  if (paging[i].as == id) paging[i].used = false;      // see chapter on paging
 @
 
 <<destroy AS: release user mode stack>>=
@@ -9016,7 +9090,7 @@ inline void activate_address_space (addr_space_id id) {
   // NOTE: Do not call this from the scheduler_ - where needed, replicate the code
   memaddress virt = (memaddress)address_spaces[id].pd;  // get PD address
   memaddress phys = mmu (0, virt);              // and find its physical address
-  asm volatile ("mov %0, %%cr3" : : "r"(phys)); // write CR3 register
+  asm volatile ("mov %0, %%cr3" : : "r"(phys) : "memory"); // write CR3 register
   current_as = id;                              // set current address space
   current_pd = address_spaces[id].pd;           // set current page directory
 };
@@ -9173,6 +9247,7 @@ void *u_sbrk (int incr) {
     int frame = request_new_frame ();
     if (frame == -1) { return (void*)(-1); } // error!
     as_map_page_to_frame (current_as, aspace->memend/PAGE_SIZE, frame);
+    memset ((void*)aspace->memend, 0, PAGE_SIZE);   // don't leak old data
     aspace->memend += PAGE_SIZE;
   }
   return (void*) oldbrk;  
@@ -10113,6 +10188,7 @@ Loading the \verb#init# program is simple because we do not use a special file f
 For reading the file it uses the \UlixI{} virtual filesystem functions [[u_open]], [[u_read]] and [[u_close]] which act like the well-known POSIX functions \verb#open#, \verb#read# and \verb#close#.
 
 <<start program from disk: load binary>>=
+memset ((void*)BINARY_LOAD_ADDRESS, 0, 64*1024);    // frames may contain old data
 int fd = u_open (progname, O_RDONLY, 0);            // open_ the file
 u_read (fd, (char*)BINARY_LOAD_ADDRESS, PROGSIZE);  // load to virtual address 0
 u_close (fd);                                       // close_ the file
@@ -10138,35 +10214,32 @@ For compiling this flat binary, we need a special linker configuration file\inde
 %nouse
 <<lib-build/process.ld>>=
 OUTPUT_FORMAT("binary")
-phys = 0x00000000;
-virt = 0x00000000;
 SECTIONS {
-  . = phys;
-  
-  .setup : AT(phys) {
-    *(.setup)
-  }
+  . = 0;
 
-  .text : AT(code - virt) {
-    code = .;
-    *(.text)
+  /* execution starts at address 0:
+     umain must be the first function */
+  .text : {
+    init.o(.text)
+    *(.text .text.*)
     *(.rodata*)
     . = ALIGN(4096);
   }
 
-  .data : AT(data - virt) {
-    data = .;
-    *(.data)
-    . = ALIGN(4096);
-  }
-
-  .bss : AT(bss - virt) {
-    bss = .;
-    *(COMMON*)
-    *(.bss*)
+  /* a flat binary has no header which could
+     tell the size of the BSS section: make
+     it a part of the initialized data */
+  .data : {
+    *(.data .data.*)
+    *(COMMON)
+    *(.bss .bss.*)
     . = ALIGN(4096);
   }
   end = .;
+
+  /DISCARD/ : {
+    *(.comment) *(.note*) *(.eh_frame*)
+  }
 }
 @
 \end{multicols}
@@ -10476,6 +10549,7 @@ static void write_tss (int num, word ss0, void *esp0) {
    memset (&tss_entry, 0, sizeof (tss_entry));         // fill TSS with zeros
    tss_entry.ss0  = ss0;                               // kernel stack segment
    tss_entry.esp0 = (memaddress)esp0;                  // kernel stack pointer
+   tss_entry.u3   = (ulonglong)sizeof (tss_entry) @<< 48;   // no I/O permission map
 } 
 @ %def write_tss
 
@@ -10770,6 +10844,11 @@ void syscall_handler (context_t *r) {
   else 
     printf ("Unknown syscall no. eax=0x%x; ebx=0x%x. eip=0x%x, esp=0x%x. "
             "Continuing.\n", r->eax, r->ebx, r->eip, r->esp);
+
+  if (r->eip < 0xc0000000 && (thread_table[current_task].sig_pending & (1<<SIGKILL))) {
+    // process was killed while it executed this system call, see signals chapter
+    <<terminate process because of delayed SIGKILL>>
+  }
 }
 @ %def syscall_handler
 The [[set_errno]] function sets the [[error]] field of the current TCB and can be used by system call handlers to return an error code (see Section~\ref{sec:errno}). We will later add system call handlers to a special code chunk named [[<<syscall functions>>]] and put their prototypes in
@@ -10871,7 +10950,7 @@ functions such as [[open]], [[read]], [[write]] or [[fork]]:
 <<ulixlib function implementations>>=
 inline int syscall4 (int eax, int ebx, int ecx, int edx) {
   int result;
-  asm ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx), "c" (ecx), "d" (edx) );
+  asm volatile ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx), "c" (ecx), "d" (edx) : "memory" );
   return result;
 }
 @ %def syscall4
@@ -10883,19 +10962,19 @@ The other functions work identically, just with less parameters which are stored
 <<ulixlib function implementations>>=
 inline int syscall3 (int eax, int ebx, int ecx) {
   int result;
-  asm ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx), "c" (ecx) );
+  asm volatile ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx), "c" (ecx) : "memory" );
   return result;
 }
 
 inline int syscall2 (int eax, int ebx) {
   int result;
-  asm ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx) );
+  asm volatile ( "int $0x80" : "=a" (result) : "a" (eax), "b" (ebx) : "memory" );
   return result;
 }
 
 inline int syscall1 (int eax) {
   int result;
-  asm ( "int $0x80" : "=a" (result) : "a" (eax) );
+  asm volatile ( "int $0x80" : "=a" (result) : "a" (eax) : "memory" );
   return result;
 }
 @ %def syscall1 syscall2 syscall3
@@ -11228,7 +11307,6 @@ when the \verb#fork# system call is executed. Again, we declare everything that 
 int u_fork (context_t *r) {
   <<begin critical section in kernel>>
   thread_id old_tid = current_task;
-  thread_id ppid    = old_tid;
   <<[[u_fork]]: create new address space and TCB>>
   <<[[u_fork]]: fill new TCB>>
   <<[[u_fork]]: create new kernel stack and copy the old one>>
@@ -11254,6 +11332,7 @@ stack size are not free parameters, but are copied from the parent process:
 
 <<[[u_fork]]: create new address space and TCB>>=
 addr_space_id old_as = current_as;
+<<[[u_fork]]: page in the parent's memory>>
 // clone kernel part of PD; reserve user part of memory
 addr_space_id new_as = create_new_address_space (
   address_spaces[old_as].memend - address_spaces[old_as].memstart,
@@ -11280,13 +11359,9 @@ t_new->addr_space = new_as;
 t_new->pid        = t_new->tid;        // new process; pid = tid
 t_new->ppid       = old_tid;           // set parent process ID
 
-// copy current registers to new thread, except EBX (= return value)
+// copy current registers to new thread, except EAX (= return value)
 t_new->regs       = *r;
-// t_new->regs.ebx   = 0;              // in the child fork() returns 0  // REMOVE_DEBUGGING_CODE
-
-// copy current ESP, EBP
-asm volatile ("mov %%esp, %0" : "=r"(t_new->esp0));  // get current ESP
-asm volatile ("mov %%ebp, %0" : "=r"(t_new->ebp));   // get current EBP
+t_new->regs.eax   = 0;                 // in the child, fork_() returns 0
 
 <<[[u_fork]]: copy the file descriptors>>      // see filesystem chapter
 @
@@ -11309,15 +11384,13 @@ for (i = 0;  i < KERNEL_STACK_PAGES;  i++)
   as_map_page_to_frame (new_as, 0xbffff - i, request_new_frame () );
 @
 
-We use the [[phys_memcpy]] macro for copying the frames of the parent's kernel stack to the child's kernel stack, we get those physical addresses from the [[mmu]] function, using [[new_as]] for the new page table and [[old_as]] for the old table. It is not possible to simply start with an empty stack (like we did when we created the first process) because the child process, once it is fully created, will be in the middle of executing the fork system call, so the stack must be there and have the same contents as in the parent.
+We do not have to copy the contents of the parent's kernel stack. The child will not ``return'' through all the nested kernel function calls that the parent is currently executing; it only has to go back to user mode, just behind the [[int 0x80]] instruction. All the information that is required for that is in the [[context_t]] structure. So we place a copy of it at the top of the new kernel stack where the interrupt entry code would have put it, and let [[prepare_kernel_stack]] add what the context switch needs (see Section~\ref{sec:context switch}):
 
 <<[[u_fork]]: create new kernel stack and copy the old one>>=
-// copy the physical frames
-memaddress base = TOP_OF_KERNEL_MODE_STACK - KERNEL_STACK_SIZE;
-for (i = 0;  i < KERNEL_STACK_PAGES;  i++)
-  phys_memcpy ( mmu (new_as, base + i*PAGE_SIZE),
-                mmu (old_as, base + i*PAGE_SIZE), PAGE_SIZE );
-debug_printf ("u_fork: memcpy done\n");               // REMOVE_DEBUGGING_CODE
+// access child's topmost kernel stack page via its physical address
+memaddress stack_page = PHYSICAL (mmu (new_as, TOP_OF_KERNEL_MODE_STACK - PAGE_SIZE));
+t_new->esp0 = prepare_kernel_stack (stack_page + PAGE_SIZE, &t_new->regs)
+            - stack_page + (TOP_OF_KERNEL_MODE_STACK - PAGE_SIZE);
 @
 
 Note that the frames that we request here (both via [[request_new_page]] for the page table and [[request_new_frame]] for the kernel stack pages) will be released when the process exits.
@@ -11325,6 +11398,28 @@ Note that the frames that we request here (both via [[request_new_page]] for the
 
 \subsection{Copying the Process' User Mode Memory}
 \index{user mode stack!for forked process}%
+
+When the system runs short of memory, some of the parent's pages may have been written to the swap file (see Chapter~\ref{chap:pagefault}). They have to be brought back first because we can only copy pages which are in memory. Loading a page puts the process to sleep, and meanwhile another one of its pages could be paged out, so we repeat the search until it finds nothing. From then on [[u_fork]] must not sleep again before all pages are copied. That is the reason why we do this at the very beginning and also check that there are enough free frames for the copy, the page tables and the kernel stack: [[request_new_frame]] would otherwise have to page out something.
+
+<<[[u_fork]]: page in the parent's memory>>=
+boolean all_present;
+do {
+  all_present = true;
+  for (int i = 0;  i < 704;  i++) {
+    if (get_page_desc (old_as, i*1024) == NULL)  continue;    // no page table
+    for (int j = 0;  j < 1024;  j++) {
+      if (get_page_desc (old_as, i*1024 + j)->paged_out) {
+        if (page_in (old_as, i*1024 + j) == -1)  return -1;
+        all_present = false;
+      }
+    }
+  }
+} while (!all_present);
+
+if (free_frames < ( address_spaces[old_as].memend - address_spaces[old_as].memstart
+                  + address_spaces[old_as].stacksize ) / PAGE_SIZE + 32)
+  return -1;                    // error: not enough memory for another process
+@
 
 Copying the user mode memory means copying the first 3~GByte except the kernel
 stack which we've done already.
@@ -11355,44 +11450,16 @@ entries for the kernel stack).
 
 All the code you have seen so far is only executed in the original (parent) process. But at some point in time there will be both the parent and the child, and the question is where the child shall start execution. We make the branch right here, as the last step in [[u_fork]].
 
-We start with querying the current instruction pointer (\register{EIP})\index{register!EIP}\index{EIP register} via the [[get_eip]] function.   This function returns the address of the instruction after the [[get_eip]] call (because it retrieves the return address from the stack, and that address is not the address of the call, but of the instruction where the [[u_fork]] function continues after returning from [[get_eip]]). That next line of code is the first line that we want to be executed by both processes, thus we store the value in the [[eip]] field of the new process' TCB. That's the whole trick behind getting the new process to start running at the correct instruction.
-
-The rest is administrative work: In the parent process we add the new process to the ready queue, re-enable the interrupts and return the new process' thread ID. In the child process we simply return 0. We can check whether we're in the parent or child by comparing [[current_task]] with 
-the [[ppid]] variable: The latter is identical in both processes, but the comparison only evaluates to [[true]] in the parent process.
+There is not much left to do: The child's kernel stack has been prepared so that the first context switch to the child will let it return to user mode with a return value of 0 (in its \register{EAX} register). So we only need to add the new process to the ready queue and return its thread ID to the parent.
 
 <<[[u_fork]]: branch parent and child>>=
-memaddress eip = get_eip ();        // get current EIP
-// new process begins to live right here!
-if (current_task == ppid) {
-  // parent tasks
-  t_new->eip  = eip;
-  add_to_ready_queue (new_tid);
-  debug_printf ("fork going to return %d\n", new_tid);    // REMOVE_DEBUGGING_CODE
-  <<end critical section in kernel>>  // must be done in parent
-  return new_tid;                   // in parent, fork_ returns child's PID
-} else {
-  // child tasks
-  debug_printf ("fork going to return 0 \n");             // REMOVE_DEBUGGING_CODE
-  return 0;                         // in child, fork_ returns 0
-}
+add_to_ready_queue (new_tid);
+debug_printf ("fork going to return %d\n", new_tid);    // REMOVE_DEBUGGING_CODE
+<<end critical section in kernel>>
+return new_tid;                     // in parent, fork_ returns child's PID
 @
 
-Since
-%nouse
-<<function prototypes>>=
-extern memaddress get_eip ();
-@ performs its trick by looking at the stack, it must be implemented in the assembler\index{Assembler language!get EIP register} file. We simply pop the return address from the stack (storing it in \register{EAX}) and push it back so that the stack is as before. The contents of \register{EAX} are always used as functions' return values, so we're done:
-
-%BEGIN ASM CHUNK
-%nouse
-<<start.asm>>=
-           global get_eip
-           
-get_eip:   pop eax       ; top of stack contains return address
-           push eax      ; write it back
-           ret
-@ %def get_eip
-%END ASM CHUNK
+(Earlier versions of \UlixI{} copied the complete kernel stack, saved \register{ESP} and \register{EBP} in the middle of [[u_fork]] and relied on [[scheduler]] and [[u_fork]] having identical stack frames. Whether that worked depended on the compiler version and its options: the child's return value was whatever happened to be in \register{EAX}, and it failed when the compiler decided to save different registers in both functions.)
 
 
 \subsection[The {\tt fork} System Call]{The {\tt \textbf{fork}} System Call}
@@ -11726,7 +11793,7 @@ woken up automatically.
 The return value of [[waitpid]] is the process ID of the terminated child ([[chpid]]) or $-1$ in case of an error. Since [[syscall_exit()]] has updated the [[exitcode]] field of the child's TCB, we can just read it.
 
 <<syscall functions>>=
-  *status = thread_table[chpid].exitcode;
+  if (status != NULL) *status = thread_table[chpid].exitcode;
   thread_table[chpid].used = false;  // finally remove child process
   eax_return (chpid);                // set the return value
 }
@@ -11957,6 +12024,11 @@ install_syscall_handler (__NR_setpsname, syscall_setpsname);
 @
 
 These functions let user mode programs access the process list:
+
+<<ulixlib function prototypes>>=
+uint getpsinfo (int pid, TCB* tcb);
+uint setpsname (char *psname);
+@
 
 <<ulixlib function implementations>>=
 uint getpsinfo (int pid, TCB* tcb) {
@@ -12279,7 +12351,8 @@ From there we can understand the stack layout and work backwards to arrange the 
 uint *stack = (uint*) (TOP_OF_USER_MODE_STACK - 512);
 // find number of arguments
 word argc = 0;
-while ( (memaddress)(argv+argc) < TOP_OF_USER_MODE_STACK && argv[argc] != 0 )
+while ( argv != NULL && (memaddress)(argv+argc) < TOP_OF_USER_MODE_STACK
+                     && argc < 64 && argv[argc] != 0 )
   argc++;
 @
 
@@ -12287,6 +12360,7 @@ Now that we know the number of arguments, we can reserve space for their address
 
 \begin{itemize}
 \item \verb#target# always points to the memory location where the next argument (string) is to be stored. After each step we add the last argument's length to it.
+\item We must not write directly to the reserved area because the old program may use the same addresses: When a program passes (parts of) its own [[argv]] array on to [[execv]], source and destination overlap. That is why the area is first created in the kernel buffer [[argbuf]] and copied when it is complete; [[to_buf]] is the distance between an address on the user mode stack and the corresponding address in the buffer. If the arguments do not fit into the 512 bytes, the remaining ones are dropped.
 \item \verb#stack# still points to the start of the reserved 512 bytes. In each step [[i]] we write the argument address into the location [[stack + i]]. Note again that due to pointer arithmetic, [[stack + i]] is [[(int)stack + 4*i]].
 \end{itemize}
 
@@ -12294,18 +12368,22 @@ Now that we know the number of arguments, we can reserve space for their address
 
 <<[[u_execv]]: prepare arguments on stack>>=
 // copy arguments into the reserved 512 bytes
+char argbuf[512] = { 0 };
 memaddress target = (memaddress)stack;
 memaddress args_start = target;
+memaddress to_buf = (memaddress)argbuf - args_start;
 target += argc*4;
 for (int i = 0;  i < argc;  i++) {
   int size = strlen (argv[i])+1;           // string length plus terminator
-  memcpy ((void*)target, argv[i], size);   // copy i-th argument
-  *(stack + i) = target;                   // store its address
+  if (target + size > args_start + 512) { argc = i; break; }     // no space left
+  memcpy ((void*)(target + to_buf), argv[i], size);   // copy i-th argument
+  *(uint*)((memaddress)(stack + i) + to_buf) = target;   // store its address
                                                                         // REMOVE_DEBUGGING_CODE
   // printf ("DEBUG: argv[%d] = %s (at 0x%08x) --> %s (at 0x%08x)\n",   // REMOVE_DEBUGGING_CODE
   //         i, argv[i], argv[i], (char*)target, target);               // REMOVE_DEBUGGING_CODE
   target += size;
 }
+memcpy (stack, argbuf, 512);
                                                      // REMOVE_DEBUGGING_CODE
 // unsigned int args_end = target;                   // REMOVE_DEBUGGING_CODE
 // printf ("DEBUG: args_start = %x\n", args_start);  // REMOVE_DEBUGGING_CODE
@@ -12372,10 +12450,12 @@ For each chunk that we need to load we find all the relevant information in the 
 \end{itemize}
 With these three values we can directly [[u_lseek]] and [[u_read]] the chunk without using an intermediate location.
 
-If the loaded program is too big for the currently reserved memory or has a big BSS area (for zero-initialized variables), the loader must acquire more virtual memory via the [[u_sbrk]] function. It finds the total amount of required memory in the [[p_memsz]] element of the program header:
+If the loaded program is too big for the currently reserved memory or has a big BSS area (for zero-initialized variables), the loader must acquire more virtual memory via the [[u_sbrk]] function. The program header tells us where the segment starts ([[p_vaddr]]) and how much memory it needs ([[p_memsz]]). [[u_sbrk]] works with whole pages, so we round up:
 
 <<[[u_execv]]: reserve sufficient memory>>=
-int needed_memsize = program_header.p_memsz;
+int needed_memsize = program_header.p_vaddr + program_header.p_memsz
+                   - address_spaces[current_as].memstart;
+MAKE_MULTIPLE_OF_PAGESIZE (needed_memsize);
 int current_memsize = address_spaces[current_as].memend 
                     - address_spaces[current_as].memstart;
 if (needed_memsize > current_memsize) {
@@ -12513,25 +12593,26 @@ data disk image:
 %BEGIN NOSYNTAX
 %nouse
 <<lib-build/tools/Makefile>>=
-LD=ld
-CC=/usr/bin/gcc-4.4
-OBJDUMP=objdump
-CCOPTIONS=-nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer   \
-  -fno-function-cse -nostartfiles -mtune=i386 -momit-leaf-frame-pointer
-LDOPTIONS=-Tprocess.ld -static -s --pie
 OBJECTS = $(patsubst %.c, %, $(wildcard *.c))
 
 all: $(OBJECTS) copy
 
-%: %.c
-	$(CC) $(CCOPTIONS) -g $(LDOPTIONS) $^ ../ulixlib.o -o $@
+include ../../toolchain.mk
+
+%: %.c ../ulixlib.o ../ulixlib.h process.ld
+	$(COMPILE) -o $@.o $<
+	$(LD) $(LDFLAGS) -s -T process.ld -o $@ $@.o ../ulixlib.o
 	$(OBJDUMP) -M intel -D $@ > $@.dump
+	rm $@.o
 
 clean:
-	rm $(OBJECTS)
+	rm -f $(OBJECTS) *.dump
 
-copy:
+copy: $(OBJECTS)
+	mkdir -p ../diskfiles/bin
 	cp $(OBJECTS) ../diskfiles/bin/
+
+.PHONY: all clean copy
 @
 %END NOSYNTAX
 
@@ -12542,8 +12623,9 @@ with \path!hexdump!).
 Then the lines
 
 \begin{Verbatim}
-%: %.c
-	$(CC) $(CCOPTIONS) $(LDOPTIONS) $^ ../ulixlib.o -o $@
+%: %.c ../ulixlib.o ../ulixlib.h process.ld
+	$(COMPILE) -o $@.o $<
+	$(LD) $(LDFLAGS) -s -T process.ld -o $@ $@.o ../ulixlib.o
 \end{Verbatim}
 
 \noindent
@@ -12554,7 +12636,7 @@ and [[$@]] refers to the target file (\path!hexdump!). Thus the expanded
 command for \path!hexdump! is
 
 \begin{Verbatim}
-gcc-4.4 -nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer -fno-function-cse \
+gcc -m32 -nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer -fno-function-cse \
   -nostartfiles -mtune=i386 -momit-leaf-frame-pointer -T process.ld -static -s --pie \
   hexdump.c ../ulixlib.o -o hexdump
 \end{Verbatim}
@@ -13460,17 +13542,14 @@ memset (&t_new->regs, 0, sizeof (context_t));
 t_new->state      = TSTATE_FORK;
 t_new->tid        = new_tid;
 t_new->addr_space = current_as;
-t_new->new        = true;         // mark new thread as new
 t_new->pid        = old_tid;      // thread; pid != tid
 t_new->ppid       = t_old->ppid;  // new thread has same parent as caller
 @
 
 \enlargethispage{5mm}
-We need two new TCB entries to mark a thread as new and to store its
-kernel stack address:
+We need a new TCB entry to store the thread's kernel stack address:
 %nouse
 <<more TCB entries>>=
-boolean   new;                    // is this thread new?
 void      *top_of_thread_kstack;  // extra kernel stack for this thread
 @
 
@@ -13566,18 +13645,20 @@ as_map_page_to_frame (current_as, kstack_start >> 12, kstack_frame); // map it
 uint *STACK = (uint*) (kstack_start+PAGE_SIZE);     // top of new stack
 t_new->top_of_thread_kstack = STACK;
 
-*(--STACK) = 0x20 | 0x03;               // push ss (selector 0x20 | RPL3: 0x03)
-*(--STACK) = (uint)ustack + PAGE_SIZE;  // push esp (for user mode)
-*(--STACK) = t_old->regs.eflags;        // push eflags
-*(--STACK) = 0x18 | 0x03;               // push cs (selector 0x18 | RPL3: 0x03)
-*(--STACK) = start_address;             // push eip (for user mode)
+context_t *c = &t_new->regs;            // all other registers are 0
+c->ds = c->es = c->fs = c->gs = 0x20 | 0x03;   // selector 0x20 | RPL3: 0x03
+c->ss      = 0x20 | 0x03;
+c->useresp = (uint)ustack + PAGE_SIZE - 16;    // room for "return address" and argument
+c->eflags  = 0x202;                     // interrupts enabled
+c->cs      = 0x18 | 0x03;               // selector 0x18 | RPL3: 0x03
+c->eip     = start_address;
 
-t_new->esp0 = (memaddress)STACK;
+t_new->esp0 = prepare_kernel_stack ((memaddress)STACK, c);
 add_to_ready_queue (new_tid);
 @
 
 \label{stack preparation for new thread was here}%
-Compare the values that we push on the stack to the values we push in the assembler function [[cpu_usermode]] that is invoked when the very first process starts: These are the same data, except for the start address which is 0 for the initial process and the address of the thread function in case of a new thread. The reason why we need this stack setup is the same in both cases: When the [[iret]] instruction is executed, the stack has to contain the information that lets the system go back to user mode and continue execution at the right address.
+Compare the values that we store in the context to the values we push in the assembler function [[cpu_usermode]] that is invoked when the very first process starts: These are the same data, except for the start address which is 0 for the initial process and the address of the thread function in case of a new thread. The reason why we need this setup is the same in both cases: When the [[iret]] instruction is executed, the stack has to contain the information that lets the system go back to user mode and continue execution at the right address. [[prepare_kernel_stack]] copies the context to the new kernel stack, just like it did for forked processes.
 
 
 \subsection{System Call for Thread Creation}
@@ -14258,8 +14339,11 @@ to [[true]] in the [[start_program_from_disk]] function which
 creates the first process.
 
 <<enable scheduler>>=
+vt_save_screen ();
 scheduler_is_active = true;   _set_statusline ("SCH:ON ", 16);
 @
+
+(While the scheduler is not active, all output goes directly to the screen. [[vt_save_screen]] copies it to the buffer of the current terminal because the output functions expect that the buffer and the screen show the same text when the scheduler is running, see page~\pageref{code:vt-scroll-mem}.)
 
 <<disable scheduler>>=
 scheduler_is_active = false;  _set_statusline ("SCH:OFF", 16);
@@ -14308,6 +14392,7 @@ to determine whether it shall try to actually attempt a context switch.
 \pagebreak
 
 <<scheduler implementation>>=
+if (scheduler_waits) return;         // called while waiting, see below
 <<scheduler: check for zombies>>     // deal with zombies if we have any
 if (!scheduler_is_active) {          // check if we want to run the scheduler_
   <<end critical section in kernel>>
@@ -14349,46 +14434,53 @@ of the context switch.
 \index{round robin scheduler!implementation in Ulix}%
 \index{scheduler!round robin!implementation in Ulix}%
 
-\UlixI{} does not attempt any sophisticated scheduling strategy; we will just use a simple Round Robin system. The search for the next process will normally use the [[next]] pointer in the current TCB since it will point to the next TCB in the ready queue. However there's a special case when the scheduler was activated because the current process called [[waitpid]]; in that case the former current process has already been moved to a blocked queue and we need to start over. We can recognize that case by evaluating the [[source]] argument and looking at the state of the current process. If it is not [[TSTATE_READY]] then we must start over (with the first element of the ready queue which is stored in [[tid = thread_table[1].next]]).
+\UlixI{} does not attempt any sophisticated scheduling strategy; we will just use a simple Round Robin system. The search for the next process normally starts with the [[next]] pointer in the current TCB since it will point to the next TCB in the ready queue. However, if the current process has just been blocked (or has terminated), its [[next]] pointer belongs to a different queue, and we need to start over with the first element of the ready queue which is stored in [[thread_table[0].next]].
 
-We also might come across the idle process (which has the thread ID 1); if so we skip it in the search of ``real'' processes that need some work done. (We could have left that process completely out of any queues since it will never block but always be ready.)
+We may also come across the idle process (which has the thread ID 1); we skip it in the search for ``real'' processes that need some work done.
 
 \pagebreak
 
 <<scheduler: find next process and set [[t_new]]>>=
 thread_id tid;
-search:  // goto label
-if (source == SCHED_SRC_RESIGN && t_old->state != TSTATE_READY) {
-  // printf ("DEBUG: resigner not active; state=%d, "      // REMOVE_DEBUGGING_CODE
-  //         "old->next.state = %d\n", t_old->state,       // REMOVE_DEBUGGING_CODE
-  //         thread_table[t_old->next].state);             // REMOVE_DEBUGGING_CODE
-  // we cannot use the ->next pointer
-  debug_printf ("scheduler called from "                   // REMOVE_DEBUGGING_CODE
-    "syscall_waitpid(). tid(old) = %d, ", tid);            // REMOVE_DEBUGGING_CODE
-  tid = thread_table[0].next;   
-  debug_printf ("tid(new) = %d\n", tid);                   // REMOVE_DEBUGGING_CODE
-} else {
-  tid = t_old->next;
+for (;;) {
+  boolean restarted = false;
+  tid = (t_old->state == TSTATE_READY) ? t_old->next : 0;
+  for (;;) {
+    if (tid == 0) {                  // end of queue reached (or start over)
+      if (restarted) break;          // nothing found
+      restarted = true;
+      tid = thread_table[0].next;
+      if (tid == 0) break;           // ready queue is empty
+    }
+    if (tid != 1 && thread_table[tid].state == TSTATE_READY)  break;   // found one
+    tid = thread_table[tid].next;
+  }
+  if (tid == 0 && thread_table[1].state == TSTATE_READY)
+    tid = 1;                         // nothing to do: run idle_ task
+  if (tid != 0) break;
+  <<scheduler: wait until some process is ready>>
 }
-if (tid == 1) tid = thread_table[1].next;    // ignore idle_ process
+t_new = &thread_table[tid];
 @
 
-If [[tid]] is 0, we have reached the end of the queue---or the queue may be completely empty (in which case we activate the [[idle]] process):
+If no other process is ready, we pick the [[idle]] process---but only if that one is ready, too: It starts its life as the [[init]] process, forks and executes programs, and while it does that it may have to wait for the disk like any other process. (Earlier versions of \UlixI{} activated process 1 in any case, even if it was blocked. As a consequence it could be entered into a queue twice, which destroyed the ready queue and let the scheduler search it forever. That never happened with emulators whose disks answered immediately.)
 
-<<scheduler: find next process and set [[t_new]]>>=
-if (tid == 0)                    // end of queue reached
-  tid = thread_table[1].next;
-if (tid == 0)                    // still 0? run idle_ task
-  tid = 1; // idle_
-t_new = &thread_table[tid];
-if (tid > 1 && (t_new->addr_space == 0 || t_new->state != TSTATE_READY)) {
-  goto search; // continue searching
-}
-// found it
+If \emph{all} processes are blocked, there is only one thing we can do: wait for the next interrupt, since only an interrupt handler can wake up a process. While we wait, the timer handler will try to call the scheduler again; we use the variable
+
+<<global variables>>=
+volatile boolean scheduler_waits = false;
+@ %def scheduler_waits
+to stop it from doing that.
+
+<<scheduler: wait until some process is ready>>=
+scheduler_waits = true;
+wait_for_interrupt ();
+scheduler_waits = false;
 @
 
 
 \subsubsection{The Context Switch}
+\label{sec:context switch}%
 
 Before implementing the actual context switch, let's first observe the 
 following facts:
@@ -14413,57 +14505,84 @@ the address space.
 \end{itemize}
 
 \noindent
-To make the code more readable, we provide some macros which copy values
-between variables and the \register{ESP}, \register{EBP} and 
-\register{CR3}\index{CR3 register}\index{register!CR3}\index{context switch!store new page directory address in CR3} registers. They require the use of inline assembler code
-(see Appendix~\ref{sec:assembler:inline}).
+We cannot do this in C: A C function has no control over which registers the compiler uses, what it keeps on the stack and when it accesses them. So we write a small assembler function
 
-\pagebreak
-
-<<macro definitions>>=
-#define COPY_VAR_TO_ESP(x)  asm volatile ("mov %0, %%esp" :         : "r"(x) )
-#define COPY_VAR_TO_EBP(x)  asm volatile ("mov %0, %%ebp" :         : "r"(x) )
-#define COPY_ESP_TO_VAR(x)  asm volatile ("mov %%esp, %0" : "=r"(x)          )
-#define COPY_EBP_TO_VAR(x)  asm volatile ("mov %%ebp, %0" : "=r"(x)          )
-#define WRITE_CR3(x)        asm volatile ("mov %0, %%cr3" :         : "r"(x) )
-@ %def COPY_VAR_TO_ESP COPY_VAR_TO_EBP COPY_ESP_TO_VAR COPY_EBP_TO_VAR WRITE_CR3
-
-Now we can present the code that handles the actual context switch. It is only 
-executed if we truly switch, i.\,e., if [[t_new]] $\neq$ [[t_old]]. In principle, 
-we would expect something along the lines of
 %nouse
-<<scheduler: context switch (simplified version)>>=
-t_old->regs = *r;                    // store old:   registers
-COPY_ESP_TO_VAR (t_old->esp0);       //              esp (kernel)
-COPY_EBP_TO_VAR (t_old->ebp);        //              ebp
+<<function prototypes>>=
+extern void context_switch (memaddress *old_esp, memaddress new_esp, memaddress new_cr3);
+extern void start_new_task ();
+@ which switches the stack (and, unless [[new_cr3]] is 0, also the address space)\index{CR3 register}\index{register!CR3}\index{context switch!store new page directory address in CR3}. The calling conventions for C functions on Intel machines guarantee that a function leaves the registers \register{EBX}, \register{ESI}, \register{EDI} and \register{EBP} unchanged, whereas the caller must not make any assumptions about the contents of \register{EAX}, \register{ECX} and \register{EDX}. Thus it is sufficient to push the first four registers on the old stack, store the stack pointer in the old process' TCB, load the new stack pointer and pop the four registers from the new stack. The final [[ret]] uses the return address on the \emph{new} stack.
 
-current_task = t_new->tid;           // update values of current_{task,as,pd}
-current_as   = t_new->addr_space;
-current_pd   = address_spaces[t_new->addr_space].pd;
-WRITE_CR3 ( mmu (0, current_pd) );   // activate address space
-  
-COPY_VAR_TO_ESP (t_new->esp0);       // restore new: esp
-COPY_VAR_TO_EBP (t_new->ebp);        //              ebp
-*r = t_new->regs;                    //              registers
-@ but it is a little more complicated since we also have to check whether we do want to change the address space (if not, then we can save some CPU time by omitting that step), and we also need to change the TSS's \verb#esp0# entry and handle some special cases for newly created processes or threads. So the actual code is a bit more complex:
+%BEGIN ASM CHUNK
+<<start.asm>>=
+[section .text]
+           global context_switch
+context_switch:
+           mov  eax, [esp+4]     ; address of old thread's esp0 field
+           mov  edx, [esp+8]     ; new stack pointer
+           mov  ecx, [esp+12]    ; new CR3 value (or 0)
+           push ebp
+           push ebx
+           push esi
+           push edi
+           mov  [eax], esp       ; save old stack pointer
+           test ecx, ecx
+           jz   .same_address_space
+           mov  cr3, ecx         ; no stack access between here ...
+.same_address_space:
+           mov  esp, edx         ; ... and here
+           pop  edi
+           pop  esi
+           pop  ebx
+           pop  ebp
+           ret
+
+           global start_new_task
+start_new_task:                  ; stack contains a context_t structure
+           pop  gs
+           pop  fs
+           pop  es
+           pop  ds
+           popa
+           add  esp, 8           ; for errcode, irq no.
+           iret
+@ %def context_switch start_new_task
+%END ASM CHUNK
+
+When a process that has been active before becomes active again, [[context_switch]] returns to the place in the [[scheduler]] function where that process had called it. The rest of the function and all interrupt or system call handlers below it work with the new process' stack, and at the end the interrupt exit code restores the user mode registers from there.
+
+But what happens when a new process or thread is activated for the first time? It has never called [[context_switch]], so we must prepare its stack in such a way that it looks as if it had: At the top there is the context (like after an interrupt), and below it we put a return address and four register values. As return address we use [[start_new_task]] which leaves kernel mode in the same way as an interrupt handler.
+
+%nouse
+<<function prototypes>>=
+memaddress prepare_kernel_stack (memaddress top, context_t *context);
+@
+
+<<function implementations>>=
+memaddress prepare_kernel_stack (memaddress top, context_t *context) {
+  // top: end of the new kernel stack. returns the initial ESP value
+  context_t *c = (context_t*)top - 1;
+  *c = *context;
+  uint *stack = (uint*)c;
+  *(--stack) = (uint)start_new_task;    // return address for context_switch
+  for (int i = 0;  i < 4;  i++)
+    *(--stack) = 0;                     // EBP, EBX, ESI, EDI
+  return (memaddress)stack;
+}
+@ %def prepare_kernel_stack
+
+The actual context switch is only executed if [[t_new]] $\neq$ [[t_old]]. We save the registers in the TCB (for the \verb#ps# program and for debugging) and update the variables that describe the current process. If we switch between threads of the same process, we need not change the address space (and save some CPU time by omitting that step):
 
 <<scheduler: context switch>>=
-t_old->regs = *r;                    // store old:   registers
-COPY_ESP_TO_VAR (t_old->esp0);       //              esp (kernel)
-COPY_EBP_TO_VAR (t_old->ebp);        //              ebp
+t_old->regs = *r;                    // remember registers
 current_task = t_new->tid;
+memaddress new_cr3 = 0;              // 0: keep address space (switching threads)
 if (current_as != t_new->addr_space) {
   // we need to change the address space (switching process, not thread)
   current_as   = t_new->addr_space;
   current_pd   = address_spaces[t_new->addr_space].pd;
-  WRITE_CR3 ( mmu (0, (memaddress)current_pd) );   // activate address space
+  new_cr3      = mmu (0, (memaddress)current_pd);
 }
-// else {                                                                  // REMOVE_DEBUGGING_CODE
-// debug_printf ("thread switch, tid %d -> %d, esp: 0x%08x -> 0x%08x\n",   // REMOVE_DEBUGGING_CODE
-// t_old->tid, current_task, t_old->esp0, t_new->esp0);                    // REMOVE_DEBUGGING_CODE
-// }                                                                       // REMOVE_DEBUGGING_CODE
-COPY_VAR_TO_ESP (t_new->esp0);       // restore new: esp
-COPY_VAR_TO_EBP (t_new->ebp);        //              ebp       chunk continues ->
 @
 
 \index{TSS (task state segment)!update during context switch}%
@@ -14488,8 +14607,8 @@ if (t_new->tid != 1) {  // ignore switch to idle_
   _set_statusline (msg, 20);
 }
 
-<<scheduler: switching to a fresh thread?>>    // check special case
-*r = t_new->regs;               // restore new: registers
+context_switch (&t_old->esp0, t_new->esp0, new_cr3);
+// now we're using the new process' kernel stack (and its r and local variables)
 @
 
 Remember: [[write_tss]] sets the [[ESP0]] element of the TSS
@@ -14500,19 +14619,7 @@ and that means we can always start with an empty kernel stack
 in those situations: Thus we can always write the address of
 the stack's top into that element.
 
-Finally, we need to consider the special case of switching to a freshly created thread: On page~\pageref{stack preparation for new thread was here} we have prepared the new thread so that we can immediately leave with the [[iret]] instruction.
-
-<<scheduler: switching to a fresh thread?>>=
-if (t_new->new && t_new->tid != t_new->pid) { 
-  // new thread
-  debug_printf ("DEBUG: new thread (not process), new ESP: 0x%08x\n", t_new->esp0);  // REMOVE_DEBUGGING_CODE
-  t_new->new = false;
-  <<end critical section in kernel>>
-  asm ("iret");     // return from interrupt handler, do not update r
-}
-@
-
-In this case the rest of the [[scheduler]] function (the code chunks [[<<scheduler: check pending signals>>]] and [[<<scheduler: free old kernel stacks>>]]) is not executed, but that is no problem; we can handle that with the next invocation of the scheduler.
+Freshly created processes and threads do not execute the rest of the [[scheduler]] function (the code chunks [[<<scheduler: check pending signals>>]] and [[<<scheduler: free old kernel stacks>>]]), but that is no problem; we can handle that with the next invocation of the scheduler.
 
 
 \subsubsection{Treating Zombie Processes}
@@ -14587,11 +14694,13 @@ void syscall_idle (context_t *r);
 
 <<syscall functions>>=
 void syscall_idle (context_t *r) {
-  <<enable interrupts>>
-  asm ("hlt");
-  <<disable interrupts>>
+  <<resign>>                  // someone else may be ready
+  wait_for_interrupt ();
+  <<resign>>                  // the interrupt may have woken up a process
 }
 @ %def syscall_idle
+
+The two calls of the scheduler are important for the performance: When a process waits for the hard disk and no other process is ready, the CPU executes the [[hlt]] instruction of the idle process. The disk interrupt puts the waiting process back into the ready queue---but if we just returned to the idle process, the woken process would have to wait until the timer handler calls the scheduler, and that takes up to 50~ms for each disk block.
 
 <<initialize syscalls>>=
 install_syscall_handler (__NR_idle, syscall_idle);
@@ -14871,16 +14980,19 @@ int id = r->err_code & 0x10;            // caused by an instruction fetch?
 %
 In the last line from above it checks whether the page was paged out to disk; we will describe that in the following section where we introduce the swap file.
 
-The second benign case of a page fault occurs when the user mode stack needs to grow. We can check that condition by looking at the current end of the user mode stack and calculating whether adding one extra page would solve to problem---if so, we give the process that extra page. Otherwise (if the address is too far away from the stack) we cannot help this process:
+The second benign case of a page fault occurs when the user mode stack needs to grow. We allow a maximum stack size of 1~MByte. If the faulting address is in that area, we give the process as many extra pages as it needs. Otherwise (if the address is too far away from the stack) we cannot help this process:
+
+<<constants>>=
+#define MAX_USER_STACK_SIZE (1024*1024)
+@ %def MAX_USER_STACK_SIZE
 
 <<page fault handler implementation>>=
-if (faulting_address <= TOP_OF_USER_MODE_STACK && 
-    faulting_address >= 
-    TOP_OF_USER_MODE_STACK-address_spaces[current_as].stacksize - PAGE_SIZE) {
+if (faulting_address < TOP_OF_USER_MODE_STACK && 
+    faulting_address >= TOP_OF_USER_MODE_STACK - MAX_USER_STACK_SIZE) {
   <<page fault handler: enlarge user mode stack>>  // user mode, stack
   return;
 }
-@ Note that this restricts user mode processes in the way they use the stack. For example, you cannot write a function that takes so many (or so large) arguments that its invocation would increase the stack by more than one page. So depending on the kinds of applications you want to run on \UlixI{}, you might want to modify the above code chunk.
+@ Note that a function with large local arrays may skip several pages when it is called, and it depends on the compiler which of them it touches first. That is why we do not insist on the stack growing page by page.
 
 If neither of the first two cases is applicable, then there's a real problem. With the rest of the code we try to determine how big that problem is: It may be sufficient to kill the current process, or we may have to halt the system. First we write an error message to the screen. Here, we also use the old code chunk [[<<fault handler: display status information>>]] from the generic fault handler that we implemented earlier in Chapter~\ref{sec:faults}.
 
@@ -14923,17 +15035,20 @@ We can then simply grow the stack by mapping the next page (remembering that the
  
 <<page fault handler: enlarge user mode stack>>=
 // printf ("DEBUG: enlarging stack, addr = 0x%x\n", faulting_address);  // REMOVE_DEBUGGING_CODE
-memaddress new_stack = TOP_OF_USER_MODE_STACK;
-new_stack -= address_spaces[current_as].stacksize;
-int pageno = new_stack / PAGE_SIZE - 1;
-int frameno;
-if ((frameno = request_new_frame ()) < 0) {
-  printf ("\nERROR: no free frame, cannot grow user mode stack\n");  // error
-  <<fault handler: terminate process>>
-};
+while (faulting_address < TOP_OF_USER_MODE_STACK - address_spaces[current_as].stacksize) {
+  memaddress new_stack = TOP_OF_USER_MODE_STACK;
+  new_stack -= address_spaces[current_as].stacksize + PAGE_SIZE;
+  int pageno = new_stack / PAGE_SIZE;
+  int frameno;
+  if ((frameno = request_new_frame ()) < 0) {
+    printf ("\nERROR: no free frame, cannot grow user mode stack\n");  // error
+    <<fault handler: terminate process>>
+  };
 
-as_map_page_to_frame (current_as, pageno, frameno);   // update page table and
-address_spaces[current_as].stacksize += PAGE_SIZE;    // TCB stack size entry
+  as_map_page_to_frame (current_as, pageno, frameno);   // update page table and
+  address_spaces[current_as].stacksize += PAGE_SIZE;    // TCB stack size entry
+  memset ((void*)new_stack, 0, PAGE_SIZE);              // don't leak old data
+}
 @ %
 Note that this code only works for a thread-less process. If a process consists of several threads, and one of the non-primary threads exceeds its user mode stack, this code will not be executed because it only checks for problems with the primary thread's stack. Our design does not allow growable stacks for the extra stacks because we have placed those stacks close to each other in virtual memory. We could increase the free spaces between thread stacks to make the problem a little smaller, but in the end there must always be a limit to the threads' stack sizes---after all we do not know beforehand how many threads a process is going to create.
 
@@ -14992,7 +15107,8 @@ During the system initialization we open this file and keep it open throughout t
 
 <<global variables>>=
 int swap_fd;
-@ %def swap_fd
+lock swap_lock;
+@ %def swap_fd swap_lock
 
 <<initialize swap>>=
 swap_fd = u_open ("/tmp/swap", O_RDWR, 0);
@@ -15014,10 +15130,11 @@ int read_swap_page  (int as, int pageno, int frameno);
 @ %
 We give these functions an extra argument [[frameno]]: If we already know the physical address where a page is stored in memory, we will provide its frame number so that the functions need not calculate it. (Actually we're not using the feature where [[write_swap_page]] or [[read_swap_page]] would manually calculate the frame number. However it would be useful for an enhanced paging mechanism that might page out pages but still keep them in memory as well or page in pages from the swap file and still keep them on the disk. We do neither in our implementation.)
 
-We do not expect these functions to alter a page table of the involved process---that happens in the functions [[page_out]] and [[page_in]] which we present in the next section.
+We do not expect these functions to alter a page table of the involved process---that happens in the functions [[page_out]] and [[page_in]] which we present in the next section. Both functions first set the file position and then transfer the data; while a process waits for the disk, another one may want to page in or out, too. So the caller must hold the lock [[swap_lock]].
 
 <<function implementations>>=
 int write_swap_page (int as, int pageno, int frameno) {
+  if (swap_fd == -1) return -1;                    // error: no swap file
   // get frame number, if it was not supplied
   if (frameno == -1) frameno = mmu_p (as, pageno);
   if (frameno == -1) return -1;                    // error: page not available
@@ -15045,7 +15162,8 @@ int write_swap_page (int as, int pageno, int frameno) {
   debug_printf ("DEBUG: [%d] write_swap_page: going to seek & write\n",  // REMOVE_DEBUGGING_CODE
           current_task);                                                 // REMOVE_DEBUGGING_CODE
   u_lseek (swap_fd, index*PAGE_SIZE, SEEK_SET);
-  u_write (swap_fd, (char*)PHYSICAL(frameno*PAGE_SIZE), PAGE_SIZE);
+  if (u_write (swap_fd, (char*)PHYSICAL(frameno*PAGE_SIZE), PAGE_SIZE) != PAGE_SIZE)
+    return -1;                                     // error: could not write_
   debug_printf ("DEBUG: [%d] write_swap_page: finished seek & write\n",  // REMOVE_DEBUGGING_CODE
           current_task);                                                 // REMOVE_DEBUGGING_CODE
   return 0;                                        // success
@@ -15118,14 +15236,35 @@ typedef struct {
   unsigned int dirty           :  1;  //  6
   unsigned int zeroes          :  2;  //  8.. 7
   unsigned int paged_out       :  1;  //  9       <- new
-  unsigned int unused_bits     :  2;  // 11..10
+  unsigned int writing         :  1;  // 10       <- new
+  unsigned int unused_bits     :  1;  // 11
   unsigned int frame_addr      : 20;  // 31..12
 } new_page_desc;
 @ %def new_page_desc
 %
 Since [[page_desc]] and [[new_page_desc]] have the same layout, we can cast them into one another without corrupting data. So when we want to find out whether the new [[paged_out]] bit is set, we can check that with \verb#if ( ((new_page_desc*)pd)->paged_out ) { ... }#.
+The second new bit, [[writing]], marks a page which is currently being written to the swap file.
 
-Now we can present the [[page_out]] and [[page_in]] functions which perform the same calculations as the [[mmu_p]] function which we introduced earlier. [[page_out]] does four things:
+Now we can present the [[page_out]] and [[page_in]] functions which perform the same calculations as the [[mmu_p]] function which we introduced earlier. We put these calculations in the function
+
+<<function prototypes>>=
+new_page_desc *get_page_desc (int as, int pageno);
+@
+
+\noindent which returns the address of a page descriptor (or [[NULL]] if there is no page table for this page):
+
+<<function implementations>>=
+new_page_desc *get_page_desc (int as, int pageno) {
+  if (address_spaces[as].status != AS_USED)  return NULL;
+  page_directory *pd = address_spaces[as].pd;
+  uint pdindex = pageno/1024;  uint ptindex = pageno%1024;
+  if ( ! pd->ptds[pdindex].present )  return NULL;
+  page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
+  return (new_page_desc*) &pt->pds[ptindex];
+}
+@ %def get_page_desc
+
+[[page_out]] does four things:
 
 \begin{itemize}
 \item it calls [[write_swap_page]] to do the transfer from memory to disk,
@@ -15134,31 +15273,35 @@ Now we can present the [[page_out]] and [[page_in]] functions which perform the 
 \item and it releases the frame, thus increasing the free physical memory.
 \end{itemize}
 
+There is one complication: The process which calls [[page_out]] is blocked while it waits for the disk. During that time the owner of the page keeps running. It may modify the page (then the copy on the disk is outdated), and it may even terminate---then the frame and the address space number may already belong to a new process. In both cases we must neither modify the page descriptor nor release the frame. We detect them with two bits of the page descriptor: Before writing, we clear the [[dirty]] bit (which the CPU sets when it writes to the page) and set our own bit [[writing]] (which is not set in a new page descriptor). Afterwards we check whether both bits are unchanged. If they are not, [[page_out]] fails, and the caller has to pick another page or try again.
+
 <<function implementations>>=
 int page_out (int as, int pageno) {
-  uint pdindex = pageno/1024; uint ptindex = pageno%1024;
-  page_directory *pd = address_spaces[as].pd;
-  if ( ! pd->ptds[pdindex].present ) {
-    return -1;                                    // fail: page table not found
-  } else {
-    page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
-    if ( pt->pds[ptindex].present ) {             // found the page
-      new_page_desc *pdesc = (new_page_desc*) &pt->pds[ptindex];
-      int frameno = pdesc->frame_addr;
-      printf ("DEBUG: paging out page 0x%x, "                 // REMOVE_DEBUGGING_CODE
-              "AS %d, frame 0x%x\n", pageno,                  // REMOVE_DEBUGGING_CODE
-              as, frameno);                                   // REMOVE_DEBUGGING_CODE
-      write_swap_page (as, pageno, frameno);      // write_ to swap file
-      printf ("DEBUG: back from write_swap_page\n");          // REMOVE_DEBUGGING_CODE
-      pdesc->present = false;                     // mark page non-present
-      pdesc->paged_out = true;                    // mark page paged-out
-      asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
-      release_frame (frameno);                    // mark phys. frame as free
-      return 0;                                   // success
-    } else {
-      return -1;                                  // fail: page not found
-    };
+  int result = -1;
+  mutex_lock (swap_lock);
+  new_page_desc *pdesc = get_page_desc (as, pageno);
+  if (pdesc != NULL && pdesc->present) {          // found the page
+    int frameno = pdesc->frame_addr;
+    pdesc->dirty = false;
+    pdesc->writing = true;
+    asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
+    int written = write_swap_page (as, pageno, frameno);    // write_ to swap file
+
+    // we may have slept: look at the page descriptor again
+    pdesc = get_page_desc (as, pageno);
+    if (pdesc != NULL && pdesc->present && pdesc->writing) {
+      pdesc->writing = false;
+      if (written == 0 && !pdesc->dirty) {
+        pdesc->present = false;                   // mark page non-present
+        pdesc->paged_out = true;                  // mark page paged-out
+        asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );
+        release_frame (frameno);                  // mark phys. frame as free
+        result = 0;                               // success
+      }
+    }
   }
+  mutex_unlock (swap_lock);
+  return result;
 }
 @ %def page_out
 
@@ -15170,39 +15313,28 @@ The [[page_in]] function expects that we try to page in a page which was paged o
 \item and it resets the page descriptor's [[paged_out]] bit,
 \end{itemize}
 
+If several threads of a process access the same missing page, each of them will call [[page_in]]. That is why we have to check the page descriptor again when we have acquired the lock: The page may already be there.
+
 <<function implementations>>=
 int page_in (int as, int pageno) {
-  uint pdindex = pageno/1024;
-  uint ptindex = pageno%1024;
-  page_directory *pd = address_spaces[as].pd;
-  if ( ! pd->ptds[pdindex].present ) {
-    printf ("DEBUG: page_in: page table not present\n");
-    return -1;                                    // fail: page table not found
+  new_page_desc *pdesc = get_page_desc (as, pageno);
+  if (pdesc == NULL || pdesc->present || !pdesc->paged_out)
+    return -1;                                // fail: page was not paged out
+
+  int frameno = request_new_frame ();         // reserve a phys. frame
+  if (frameno == -1) return -1;               // fail: no free memory
+
+  mutex_lock (swap_lock);
+  if (pdesc->present) {                       // another thread was faster
+    release_frame (frameno);
   } else {
-    page_table *pt = (page_table*) PHYSICAL(pd->ptds[pdindex].frame_addr << 12);
-    if ( !pt->pds[ptindex].present ) {
-      // found the page descriptor
-      new_page_desc *pdesc = (new_page_desc*) &pt->pds[ptindex];
-      if (!pdesc->paged_out) {
-        printf ("DEBUG: page_in: page 0x%0x not marked paged out!\n", pageno);
-        return -1;                                // fail: page was not paged out
-      }
-      int frameno = request_new_frame ();         // reserve a phys. frame
-      if (frameno == -1) return -1;               // fail: no free memory
-      printf ("DEBUG: paging in page 0x%x, "      // REMOVE_DEBUGGING_CODE
-              "AS %d, frame 0x%x\n",              // REMOVE_DEBUGGING_CODE
-              pageno, as, frameno);               // REMOVE_DEBUGGING_CODE
-      read_swap_page (as, pageno, frameno);       // read_ from swap file
-      pdesc->present = true;                      // mark page present
-      pdesc->paged_out = false;                   // mark page not paged-out
-      pdesc->frame_addr = frameno;                // write_ new phys. frame number
-      // asm volatile ("invlpg %0" : : "m"(*(char*)(pageno<<12)) );   // not needed
-      return 0;                                   // success
-    } else {
-      printf ("DEBUG: page_in: page not found\n");
-      return -1;                                  // fail: page not found
-    };
+    read_swap_page (as, pageno, frameno);     // read_ from swap file
+    pdesc->frame_addr = frameno;              // write_ new phys. frame number
+    pdesc->paged_out = false;                 // mark page not paged-out
+    pdesc->present = true;                    // mark page present
   }
+  mutex_unlock (swap_lock);
+  return 0;                                   // success
 }
 @ %def page_in
 When we page in, we need not invalidate a TLB entry since it does not store information about non-present pages \cite[p.~21]{Intel:2008:TLB} (or \cite[p.~4-58]{intel-part3}):
@@ -15523,13 +15655,15 @@ Here's the actual implementation. We define the counter table as an array of sim
 <<global variables>>=
 struct { boolean used; int count; } counter_table[PG_MAX_COUNTERS] = { { 0 } };
 lock paging_lock;
-@ %def counter_table paging_lock
+int page_out_failures = 0;      // unsuccessful attempts since the last success
+@ %def counter_table paging_lock page_out_failures
 
 We also provide a lock to protect access to that table:
 
 \index{kernel lock!for page replacement}%
 <<initialize kernel global variables>>=
 paging_lock = get_new_lock ("paging");
+swap_lock   = get_new_lock ("swap file");
 @
 
 And we regularly update the table via timer tasks.
@@ -15566,14 +15700,14 @@ int hash (int val, int maxval) {
 
 The update code does not disable interrupts or use a lock; we do not really care if data are changed while we assemble the statistical data, since a small error in the statistics (which might result from parallel access to a page table entry) will not change the overall behavior.
 
-The double loop over address space IDs and page numbers that we've shown above in the [[<<pseudo code for counter updates>>]] code chunk turns into a triple loop (over address space IDs, page table descriptors and page descriptors) since we cannot directly access the page descriptor for some page $n$ without inspecting the right page table (number $n/1024$) first. We only look at the first 768 page tables---beyond that kernel memory starts, and we have decided to never page out memory that belongs to the kernel. That way we need not deal with \emph{sticky bits}\index{sticky bit (page descriptor)}\index{page descriptor!sticky bit}\index{page locking}\marginnote{sticky bit,\\ locked} (\emph{locked} bits) in the page descriptors. Instead, the simple rule is: If a page belongs to process memory, it is a candidate for removal; otherwise not.
+The double loop over address space IDs and page numbers that we've shown above in the [[<<pseudo code for counter updates>>]] code chunk turns into a triple loop (over address space IDs, page table descriptors and page descriptors) since we cannot directly access the page descriptor for some page $n$ without inspecting the right page table (number $n/1024$) first. We only look at the first 704 page tables which describe the user mode memory (up to \hex{afffffff})---beyond that kernel memory starts (first the kernel stack of the process), and we have decided to never page out memory that belongs to the kernel: Without its kernel stack a process could not even handle the page fault which is supposed to bring it back. We also ignore address spaces whose state is not [[AS_USED]]: when a process has terminated, its page tables have already been released and may contain arbitrary other data. That way we need not deal with \emph{sticky bits}\index{sticky bit (page descriptor)}\index{page descriptor!sticky bit}\index{page locking}\marginnote{sticky bit,\\ locked} (\emph{locked} bits) in the page descriptors. Instead, the simple rule is: If a page belongs to user mode memory, it is a candidate for removal; otherwise not.
 
 <<page replacement: update counters>>=
 if (mutex_try_lock (paging_lock)) {
   for (int as = 1;  as < MAX_ADDR_SPACES;  as++) {
-    if (address_spaces[as].status != AS_FREE) {
+    if (address_spaces[as].status == AS_USED && address_spaces[as].pd != NULL) {
       page_directory *pd = address_spaces[as].pd;
-      for (int i = 0;  i < 100;  i++) {      // < 768: only work on process memory
+      for (int i = 0;  i < 704;  i++) {      // < 704: only work on user mode memory
         if (pd->ptds[i].present) {           // directory entry in use
           page_table *pt = (page_table*)(PHYSICAL ((pd->ptds[i].frame_addr)<<12));
           for (int j = 0;  j < 1024;  j++) {
@@ -15638,7 +15772,7 @@ We still need to define the counter threshold:
 Once at least one page has been access counted more than 100\,000 times, the counter values will be rescaled.
 
 
-Finally this is the code which frees a frame. It looks at all the pages in all address spaces, generates the hash and looks up the counter for that hash (if it exists). It initializes [[pick_as]] and [[pick_pageno]] to the first address space and page number for whose hash it finds a counter and then updates these variables whenever it finds a smaller counter.
+Finally this is the code which frees a frame. It looks at all the pages in all address spaces, generates the hash and looks up the counter for that hash (if it exists). It initializes [[pick_as]] and [[pick_pageno]] to the first address space and page number and then updates these variables whenever it finds a smaller counter.
 
 \index{page replacement strategy!freeing a frame}%
 \index{frame!freeing a frame}%
@@ -15656,16 +15790,16 @@ int           pick_pageno, themin;
 // printf ("\nDEBUG:  starting search for page to evict\n");          // REMOVE_DEBUGGING_CODE
 while (!mutex_try_lock (paging_lock)) ;    // active waiting for lock
 for (int as = 1;  as < MAX_ADDR_SPACES;  as++) {
-  if (address_spaces[as].status == AS_USED) {
+  if (address_spaces[as].status == AS_USED && address_spaces[as].pd != NULL) {
     page_directory *pd = address_spaces[as].pd;
-    for (int i = 0;  i < 768;  i++) {      // < 768: only work on process memory
+    for (int i = 0;  i < 704;  i++) {      // < 704: only work on user mode memory
       if (pd->ptds[i].present) {           // directory entry in use
         page_table *pt = (page_table*) (PHYSICAL ((pd->ptds[i].frame_addr) << 12));
         for (int j = 0;  j < 1024;  j++) {
           if (pt->pds[j].present) {        // table entry in use
             int pageno = i*1024 + j;
             int index = hash ((as << 20) | pageno, PG_MAX_COUNTERS);
-            if (pick_as==-1 && counter_table[index].used) {
+            if (pick_as == -1) {
               // initialize minimum, pick
               pick_as     = as;
               pick_pageno = pageno;
@@ -15690,11 +15824,19 @@ mutex_unlock (paging_lock);
 
 if (pick_as != -1) {
   debug_printf ("DEBUG: BEFORE calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
-  mutex_lock (paging_lock);
-  page_out (pick_as, pick_pageno);
-  mutex_unlock (paging_lock);
+  // do not hold paging_lock_ here: page_out_ () sleeps, and the loop above does not
+  if (page_out (pick_as, pick_pageno) == 0) {
+    page_out_failures = 0;
+  } else {
+    page_out_failures++;
+    // page is in use: pick another one next time
+    int index = hash ((pick_as << 20) | pick_pageno, PG_MAX_COUNTERS);
+    counter_table[index].used = true;
+    counter_table[index].count++;
+  }
   // debug_printf ("DEBUG: AFTER  calling page_out (as=%d, pageno=%d)\n", pick_as, pick_pageno);  // REMOVE_DEBUGGING_CODE
 } else {
+  page_out_failures++;
   printf ("\nERROR: cannot pick a page to evict!\n");
 //  inside_req_frame--;   // for debugging, REMOVE ME!!!              // REMOVE_DEBUGGING_CODE   
 }
@@ -16769,34 +16911,46 @@ void scroll_down () {
 
 For scrolling from inside the kernel\index{scrolling!kernel mode}\marginnote{scrolling in\\ kernel mode}, we provide a helper function that can ``scroll'' any screen-sized chunk of memory. In our case that is an area of 24 lines à 80 characters, each of which is 2 bytes large ($24 \times 80 \times 2 = 3840$ bytes), and scrolling it means to move lines 2--24 to lines 1--23 and empty line 24.
 
+Moving all the lines in the video memory is slow: this is not normal memory, but a part of the graphics card, and when \UlixI{} runs in a virtual machine, every access to it interrupts the virtual machine because the hypervisor has to emulate the card. Scrolling the screen with [[memcpy]] would need several thousand of these accesses. So we scroll the terminal's buffer and only write those characters to the screen which have changed. (The argument [[screen]] is [[NULL]] if the terminal is currently not displayed.)
+
+\label{code:vt-scroll-mem}%
+<<function prototypes>>=
+void vt_scroll_mem (word *address, word *screen);
+void vt_save_screen ();
+@
+
 <<function implementations>>=
-void vt_scroll_mem (word *address) {
+void vt_scroll_mem (word *address, word *screen) {
   word blank = ' ' | VT_NORMAL_BACKGROUND;  // space + format
-  memcpy  (address, address + VT_WIDTH, (VT_HEIGHT-1) * VT_WIDTH * 2);
-  memsetw (address + (VT_HEIGHT-1) * VT_WIDTH, blank, VT_WIDTH);
+  for (int i = 0;  i < VT_HEIGHT * VT_WIDTH;  i++) {
+    word new = (i < (VT_HEIGHT-1) * VT_WIDTH) ? address[i + VT_WIDTH] : blank;
+    if (new != address[i]) {
+      address[i] = new;
+      if (screen != NULL) screen[i] = new;
+    }
+  }
 }
-@ %def vt_scroll_mem
+
+void vt_save_screen () {
+  memcpy (vt[cur_vt].mem, (void*)VIDEORAM, VT_SIZE);
+  vt[cur_vt].x = csr_x;  vt[cur_vt].y = csr_y;
+}
+@ %def vt_scroll_mem vt_save_screen
 Note that this function uses pointer arithmetic: [[address]] is of type [[word*]], i.\,e., a pointer to a 16-bit wide integer. That means that when we add e.\,g.\ [[VT_WIDTH]] to [[address]], the resulting address is actually [[2 * VT_WIDTH]] higher.
 
 <<function implementations>>=
 void vt_scroll () {
-  term_buffer *term;
-  short int target_vt;
   if (scheduler_is_active) {
-    target_vt = thread_table[current_task].terminal;
-    term = &vt[target_vt];
-  } else {
-    target_vt = KERNEL_VT;   // kernel: default write_ to 0
-  }
-
-  if (cur_vt == target_vt && csr_y >= VT_HEIGHT) {
-    vt_scroll_mem ((word*)VIDEORAM);
+    short int target_vt = thread_table[current_task].terminal;
+    term_buffer *term = &vt[target_vt];
+    if (term->y >= VT_HEIGHT) {
+      vt_scroll_mem ((word*)term->mem, (cur_vt == target_vt) ? (word*)VIDEORAM : NULL);
+      term->y = VT_HEIGHT-1;
+      if (cur_vt == target_vt)  csr_y = VT_HEIGHT-1;
+    }
+  } else if (cur_vt == KERNEL_VT && csr_y >= VT_HEIGHT) {
+    vt_scroll_mem ((word*)VIDEORAM, NULL);     // no buffer: work on the screen
     csr_y = VT_HEIGHT-1;
-  }
-
-  if (scheduler_is_active && term->y >= VT_HEIGHT) {
-    vt_scroll_mem ((word*)term->mem);
-    term->y = VT_HEIGHT-1;
   }
 }
 @ %def vt_scroll
@@ -16863,10 +17017,9 @@ void kputch (byte c) {
     }
   }
 
-  if (csr_x >= 80) {   // end of line reached
-    if (cur_vt == target_vt) { csr_x = 0;    csr_y++;   }
-    if (scheduler_is_active) { term->x = 0;  term->y++; }
-  }
+  // end of line reached?
+  if (cur_vt == target_vt && csr_x >= 80)   { csr_x = 0;    csr_y++;   }
+  if (scheduler_is_active && term->x >= 80) { term->x = 0;  term->y++; }
 
   vt_scroll ();   // scroll if necessary
   if (cur_vt == target_vt) { vt_move_cursor (); };
@@ -16898,7 +17051,7 @@ void uartputc (int c) {
   // taken from the xv6 operating system [CKM12], uart.c
   if (!uart[0]) return;      // leave if we have no first serial port
   // wait until COM1 is ready to receive another byte
-  for (int i = 0; i < 128 && !(inportb (IO_COM1+5) & 0x20); i++) ;
+  for (int i = 0; i < 100000 && !(inportb (IO_COM1+5) & 0x20); i++) ;
   outportb (IO_COM1+0, c);   // write_ the byte
 }
 @ %def uartputc
@@ -16959,7 +17112,7 @@ A central hardware component is the \emph{clock chip}\marginnote{clock chip\\ ti
 There are many other tasks for the timer handler, for example we will use it to keep track of time in our system. Every time the timer handler runs, we will increment a [[system_ticks]] variable that must be initialized at system start. [[system_time]] will be set to Unix time (the seconds since the \emph{Unix epoch}\marginnote{Unix epoch}, 1 January 1970, 00:00:00 UTC) so that we can properly display the date and time and update timestamps in the filesystem.
 
 <<global variables>>=
-unsigned int system_ticks = 0; // updated 100 times a second
+volatile unsigned int system_ticks = 0; // updated 100 times a second
 unsigned int system_time;      // unix time (in seconds)
 @ %def system_ticks system_time
 
@@ -17020,8 +17173,11 @@ Since it is a somewhat related task, we also query the PC's CMOS chip to find ou
 unsigned long system_start_time = 0;
 @ %def system_start_time
 
+While the chip updates its registers, reading them returns wrong values. Bit 7 of register 10 is set shortly before such an update starts, so we wait until it is clear:
+
 <<read date and time from CMOS>>=
 // code adapted from http://wiki.osdev.org/CMOS
+do { outportb (IO_CMOS_CMD, 10); } while (inportb (IO_CMOS_DATA) & 0x80);
 outportb (IO_CMOS_CMD,    0); byte second =  inportb (IO_CMOS_DATA);
 outportb (IO_CMOS_CMD,    2); byte minute =  inportb (IO_CMOS_DATA);
 outportb (IO_CMOS_CMD,    4); byte hour =    inportb (IO_CMOS_DATA);
@@ -17300,7 +17456,7 @@ void uart2putc (int c) {
   // taken from the xv6 operating system [CKM12], uart.c
   if (!uart[1]) return;      // leave if we have no second serial port
   // wait until COM2 is ready to receive another byte
-  for (int i = 0;  i < 128 && !(inportb (IO_COM2+5) & 0x20);  i++) ;
+  for (int i = 0;  i < 100000 && !(inportb (IO_COM2+5) & 0x20);  i++) ;
   outportb (IO_COM2+0, c);   // write_ the byte
 }
 @ %def uart2putc
@@ -20685,15 +20841,9 @@ switch (fd) {
   case DEV_STDIN: 
     for (int i = 0;  i < nbyte;  i++) {
       // read_ one character from the keyboard
-      __asm__ ("\
-        .intel_syntax noprefix; \
-        mov eax, 525; \
-        int 0x80; \
-        mov %0, ebx; \
-        .att_syntax"
-        :
-        "=r"(u)
-      );
+      // (returned in EBX; the compiler must know which registers are modified)
+      uint nr = __NR_readchar;
+      asm volatile ("int $0x80" : "=b"(u), "+a"(nr) : : "memory");
       c = (byte) u;
       ((byte*) buf)[i] = c;
     };
@@ -21338,7 +21488,7 @@ int ureadline (char *s, int maxlength, boolean echo) {
   int pos=0;
   for (;;) {
     startlabel:
-    if (pos < 0) { printf ("ERROR: pos < 0\n"); return; }
+    if (pos < 0) { printf ("ERROR: pos < 0\n"); return -1; }
     byte c = 0;
     int nbytes = read (STDIN_FILENO, &c, 1);         // read one char. from stdin
     if (nbytes == 0) return -1;
@@ -21489,7 +21639,7 @@ int chdir (const char *path);
 
 <<ulixlib function implementations>>=
 char *getcwd (char *buf, int size) {
-  syscall3 (__NR_getcwd, (unsigned int) buf, size);
+  return (char*) syscall3 (__NR_getcwd, (unsigned int) buf, size);
 }
 
 int chdir (const char *path) {
@@ -21990,22 +22140,38 @@ clearing, we write two functions [[mx_set_clear_*]] which can both set
 and clear; they are called by the four [[mx_set_*]] and [[mx_clear_*]] functions
 with appropriate arguments:
 
+All functions which modify only a part of a block (in the bitmaps, the inode table or a directory) have to read the block, change it and write it back. If two processes do that at the same time with the same block, the changes of one process get lost: for example, the same data block could be assigned to two files. That is why every such sequence is protected by a lock:
+
+<<global variables>>=
+lock mx_lock;    // protects read-modify-write sequences for metadata blocks
+@ %def mx_lock
+
+<<initialize kernel global variables>>=
+mx_lock = get_new_lock ("minix metadata");
+@
+
+A function which holds the lock must neither call another function that acquires it nor access user mode memory (since that may cause a page fault and access the swap file).
+
 <<minix filesystem implementation>>=
 void mx_set_clear_imap_bit (int device, int i, int value) {
   byte block[1024];
   byte thebyte;
+  mutex_lock (mx_lock);
   readblock (device, 2 + i/8192, (byte*)&block);
   <<set bit [[i]] from block [[block]] to [[value]]>>
   writeblock (device, 2 + i/8192, (byte*)&block);  
+  mutex_unlock (mx_lock);
 };
 
 void mx_set_clear_zmap_bit (int device, int i, int value) {
   byte block[1024];
   byte thebyte;
   unsigned int zmap_start = 2 + mx_query_superblock (device, MX_SB_IMAP_BLOCKS);
+  mutex_lock (mx_lock);
   readblock (device, zmap_start + i/8192, (byte*)&block);
   <<set bit [[i]] from block [[block]] to [[value]]>>
   writeblock (device, zmap_start + i/8192, (byte*)&block);  
+  mutex_unlock (mx_lock);
 };
 @ %def mx_set_clear_imap_bit mx_set_clear_zmap_bit
 where setting the bit from a block looks like this in both cases:
@@ -22050,6 +22216,16 @@ void mx_clear_imap_bit (int device, int i) { mx_set_clear_imap_bit (device, i, 0
 void mx_set_zmap_bit (int device, int i)   { mx_set_clear_zmap_bit (device, i, 1); };
 void mx_clear_zmap_bit (int device, int i) { mx_set_clear_zmap_bit (device, i, 0); };
 @ %def mx_set_imap_bit mx_clear_imap_bit mx_set_zmap_bit mx_clear_zmap_bit
+
+Note that the last two functions expect a \emph{bit position} in the zone bitmap and not a zone number: The bitmap only describes the data zones, and bit~0 is reserved, so bit~1 belongs to the first data zone. The number of this zone depends on the size of the filesystem, thus it has to be read from the superblock. The following function marks a zone as free:
+
+<<minix filesystem implementation>>=
+void mx_free_zone (int device, int zone) {
+  int first_zone = mx_query_superblock (device, MX_SB_FIRSTDATAZONE);
+  if (zone >= first_zone)
+    mx_clear_zmap_bit (device, zone - first_zone + 1);
+}
+@ %def mx_free_zone
 
 Note: An optimized implementation will not do this calculation every single time, instead when mounting the filesystem, we should copy the superblock to memory and also memorize where the zone bitmap starts. Early versions of \UlixI{} suffered from very slow disk access because reading blocks was not buffered---this led to actually reading the superblock from disk whenever we wanted to query the zone bitmap. With buffered read operations this is no longer a problem but still highly inefficient. It is, however, the simplest implementation and thus easy to grasp. Yet, you will see on the next pages that we did not stick with it because a slightly optimized version improved performance a lot.
 
@@ -22127,16 +22303,20 @@ int mx_request_inode (int device) {
 
   int no_inodes  = sblock->s_ninodes;                // floppy: 480  
   int imap_start = 2;
+  int imap_blocks = sblock->s_imap_blocks;           // block_ will be overwritten
 
   int i, index;
-  for (i = 0;  i < sblock->s_imap_blocks;  i++) {    // all IMAP blocks
+  mutex_lock (mx_lock);
+  for (i = 0;  i < imap_blocks;  i++) {    // all IMAP blocks
     readblock (device, imap_start + i, (byte*)&block);
-    index = findZeroBitAndSet ((byte*)&block, no_inodes);
+    index = findZeroBitAndSet ((byte*)&block, no_inodes + 1 - i*8192);
     if (index != -1) {                               // found one!
       writeblock (device, imap_start + i, (byte*)&block);
+      mutex_unlock (mx_lock);
       return i*8192 + index;
     }
   }
+  mutex_unlock (mx_lock);
   return -1;                                         // found nothing
 };
 
@@ -22151,14 +22331,18 @@ int mx_request_block (int device) {
   int zmap_blocks = sblock->s_zmap_blocks;
   int data_start  = sblock->s_firstdatazone;
   int i, index;
+  mutex_lock (mx_lock);
   for (i = 0;  i < zmap_blocks;  i++) {              // all ZMAP blocks
     readblock (device, zmap_start + i, (byte*)&block);
-    index = findZeroBitAndSet ((byte*)&block, no_zones);
+    index = findZeroBitAndSet ((byte*)&block,
+                               no_zones - data_start + 1 - i*8192);
     if (index != -1) {                               // found one!
       writeblock (device, zmap_start + i, (byte*)&block);
+      mutex_unlock (mx_lock);
       return i*8192 + index + data_start - 1;        // convert to zone number
     }
   }
+  mutex_unlock (mx_lock);
   return -1;                                         // found nothing
 };
 @ %def mx_request_inode mx_request_block
@@ -22272,6 +22456,7 @@ int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr,
   int       blockoffset    = i % inodesperblock;  
   // we need to read_ the block, even if this is a write_ operation
   byte block[1024];
+  if (wr_flag)  mutex_lock (mx_lock);
   readblock (device, blockno, (byte*)&block);
   byte *addr = (byte*)&block;      // add offset, beware of pointer arithmetic
   addr += blockoffset * inodesize;
@@ -22280,6 +22465,7 @@ int mx_read_write_inode (int device, int i, struct minix2_inode *inodeptr,
   } else {
     memcpy (addr, inodeptr, inodesize);
     writeblock (device, blockno, (byte*)&block);  // write_ whole block to disk
+    mutex_unlock (mx_lock);
   };
   return (i+1);                    // return original number
 };
@@ -22366,6 +22552,7 @@ int mx_read_write_dir_entry (int device, int inodenr, int entrynr,
   }
   
   char block[1024];
+  if (wr_flag)  mutex_lock (mx_lock);
   readblock (device, blockno, (byte*)&block);
   
   int offset = (32*entrynr) % BLOCK_SIZE;
@@ -22375,6 +22562,7 @@ int mx_read_write_dir_entry (int device, int inodenr, int entrynr,
   } else {
     memcpy (((byte*)&block)+offset, entry, 32);       // writing
     writeblock (device, blockno, (byte*)&block);
+    mutex_unlock (mx_lock);
     return true;
   };
 };
@@ -23429,7 +23617,7 @@ if (indirect_zone == 0) {
   if (indirect_zone == -1) {
     debug_printf ("cannot reserve indirection "    // REMOVE_DEBUGGING_CODE
                   "block; disk full\n");           // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);         // undo reservation of data block
+    mx_free_zone (device, zone);         // undo reservation of data block
     return -1;
   }
   inode->i_zone[7] = indirect_zone;
@@ -23462,7 +23650,7 @@ if (double_indirect_zone == 0) {
   if (double_indirect_zone == -1) {
     debug_printf ("cannot reserve double "              // REMOVE_DEBUGGING_CODE
                   "indirection block; disk full\n");    // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);    // undo reservation of data block
+    mx_free_zone (device, zone);    // undo reservation of data block
     return -1;
   }
   inode->i_zone[8] = double_indirect_zone;
@@ -23482,7 +23670,7 @@ if (indirect_zone == 0) {
   if (indirect_zone == -1) {
     debug_printf ("cannot reserve indirection "    // REMOVE_DEBUGGING_CODE
                   "block; disk full\n");           // REMOVE_DEBUGGING_CODE
-    mx_clear_zmap_bit (device, zone);   // undo reservation of data block
+    mx_free_zone (device, zone);   // undo reservation of data block
     return -1;
   }
   
@@ -23672,7 +23860,7 @@ separate steps:
 <<free this inode: (1) direct blocks>>=
 for (int i = 0;  i < 7;  i++) {
   if (inode.i_zone[i] != 0) {
-    mx_clear_zmap_bit (device, inode.i_zone[i] - 33);  // mark data block as free
+    mx_free_zone (device, inode.i_zone[i]);  // mark data block as free
     inode.i_zone[i] = 0;
   }
 }
@@ -23689,12 +23877,12 @@ if (inode.i_zone[7] != 0) {
   unsigned int *zoneno;
   zoneno = (unsigned int*)ind_block;      // cast to uint*
   int count = 0;
-  while (*zoneno != 0 && count < 256) {
-    mx_clear_zmap_bit (device, *zoneno - 33);        // mark data block as free
+  while (count < 256) {                   // entry 0: hole in the file, ignored
+    mx_free_zone (device, *zoneno);        // mark data block as free
     zoneno++;
     count++;
   }
-  mx_clear_zmap_bit (device, inode.i_zone[7] - 33);  // mark indir. block as free
+  mx_free_zone (device, inode.i_zone[7]);  // mark indir. block as free
   inode.i_zone[7] = 0;
 }
 @
@@ -23711,23 +23899,24 @@ if (inode.i_zone[8] != 0) {
   
   int count1 = 0;
   int count2;
-  while (*ind_zoneno != 0 && count1 < 256) {
+  while (count1 < 256) {
+    if (*ind_zoneno == 0) { ind_zoneno++; count1++; continue; }
     // printf ("re" "ad block %d\n", *ind_zoneno);   // REMOVE_DEBUGGING_CODE
     readblock (device, *ind_zoneno, ind_block);
     unsigned int *zoneno;
     zoneno = (unsigned int*)ind_block;              // cast to uint*
     count2 = 0;
-    while (*zoneno != 0 && count2 < 256) {
-      mx_clear_zmap_bit (device, *zoneno - 33);     // mark data block as free
+    while (count2 < 256) {
+      mx_free_zone (device, *zoneno);     // mark data block as free
       zoneno++;
       count2++;
     }
-    mx_clear_zmap_bit (device, *ind_zoneno - 33);   // mark indir. block as free
+    mx_free_zone (device, *ind_zoneno);   // mark indir. block as free
     ind_zoneno++;
     count1++;
   }
 
-  mx_clear_zmap_bit (device, inode.i_zone[8] - 33); // mark double ind. block free
+  mx_free_zone (device, inode.i_zone[8]); // mark double ind. block free
   inode.i_zone[8] = 0;
 }
 @
@@ -23837,25 +24026,18 @@ int mx_ftruncate (int mfd, int length) {
   int firstblock;
   if (length == 0)  firstblock = 0;
   else              firstblock = last_kept_byte / BLOCK_SIZE + 1;
-  int lastblock  = inode->i_size / BLOCK_SIZE - 1;
+  int lastblock  = (inode->i_size - 1) / BLOCK_SIZE;
   
   if (lastblock >= firstblock) {    // any blocks to delete?
     for (int i = firstblock;  i <= lastblock; i++) {
       // delete block
       int zone = fileblocktozone (device, i, inode);
       printf ("DELETE ZONE %d\n", zone);               // REMOVE_DEBUGGING_CODE
-      mx_clear_zmap_bit (device, zone);
+      mx_free_zone (device, zone);
+      mx_clear_zone_entry (device, i, inode);
     }
   }
 
-  // check indirection blocks
-  if (lastblock > 6   && inode->i_zone[7] != 0) { 
-    <<[[mx_ftruncate]]: free single indirection block>> 
-  }
-  if (lastblock > 262 && inode->i_zone[8] != 0) {
-    <<[[mx_ftruncate]]: free double indirection block>>
-  }  
-  
   // reset size and write_ changed inode
   inode->i_size = length;
   inode->clean  = false;    // inode was changed
@@ -23865,7 +24047,36 @@ int mx_ftruncate (int mfd, int length) {
 }
 @ %def mx_ftruncate
 
-We do not implement the [[<<[[mx_ftruncate]]: free single indirection block>>]] and [[<<[[mx_ftruncate]]: free double indirection block>>]] code chunks since they are basically a rewrite of corresponding chunks in [[fileblocktozone]]. Instead of looking up a zone number, it must be set to 0. Thus, when we truncate a file, single and double indirection blocks remain in use (and linked by the inode); they will however be destroyed when the file is finally deleted, and they will also be reused when the file grows again.
+It is important that the inode and the indirection blocks do not refer to the deleted blocks any longer: if another file reserved such a block and the truncated file grew again, both files would write to the same block. The function [[mx_clear_zone_entry]] sets the entry for a block to 0. It is similar to [[fileblocktozone]], but it changes the entry instead of looking it up:
+
+<<function prototypes>>=
+void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode);
+@
+
+<<minix filesystem implementation>>=
+void mx_clear_zone_entry (int device, int blockno, struct int_minix2_inode *inode) {
+  byte block[BLOCK_SIZE];
+  int  indirect_zone;
+  if (blockno < 7) {                                     // direct block
+    inode->i_zone[blockno] = 0;
+    return;
+  }
+  blockno -= 7;
+  if (blockno < BLOCKADDRESSES_PER_BLOCK) {              // single indirection
+    indirect_zone = inode->i_zone[7];
+  } else {                                               // double indirection
+    if (inode->i_zone[8] == 0)  return;
+    readblock (device, inode->i_zone[8], (char*)block);
+    indirect_zone = ((int*)block)[blockno / BLOCKADDRESSES_PER_BLOCK - 1];
+  }
+  if (indirect_zone == 0)  return;
+  readblock (device, indirect_zone, (char*)block);
+  ((int*)block)[blockno % BLOCKADDRESSES_PER_BLOCK] = 0;
+  writeblock (device, indirect_zone, (char*)block);
+}
+@ %def mx_clear_zone_entry
+
+When we truncate a file, the single and double indirection blocks themselves remain in use (and linked by the inode); they will however be destroyed when the file is finally deleted, and they will also be reused when the file grows again.
 
 \pagebreak
 
@@ -24720,10 +24931,10 @@ library functions so that you can test the behavior.
 
 \item \textbf{Completion of the \texttt{mx\_ftruncate} Function}
 
-Our implementation of [[mx_ftruncate]] is incomplete: It does not provide
-code for the [[<<[[mx_ftruncate]]: free single indirection block>>]] and 
-[[<<[[mx_ftruncate]]: free double indirection block>>]] code chunks.
-Add those chunks (or modify the function otherwise) and try to do that
+Our implementation of [[mx_ftruncate]] is incomplete: It does not free
+the indirection blocks when they are no longer needed, and it reads and
+writes the same indirection block again for every deleted data block.
+Modify the function so that it frees these blocks, and try to do that
 in an optimized way that uses as few individual inode or block write 
 operations as possible.
 
@@ -24942,7 +25153,7 @@ void readblock (int device, int blockno, char *buffer) {
   }
   
   // update buffer
-  buffer_write (device, blockno, buffer, BUFFER_CLEAN);
+  buffer_write (device, blockno, buffer, BUFFER_FROM_DISK);
 }
 @ %def readblock
 The case selection is straightforward: depending on the [[major]] number,
@@ -25139,7 +25350,10 @@ for the block we want to write. Otherwise it's pretty much the same:
 <<constants>>=
 #define BUFFER_CLEAN 0
 #define BUFFER_DIRTY 1
-@ %def BUFFER_CLEAN BUFFER_DIRTY
+#define BUFFER_FROM_DISK 2
+@ %def BUFFER_CLEAN BUFFER_DIRTY BUFFER_FROM_DISK
+
+[[BUFFER_FROM_DISK]] is used by [[readblock]] after it has read a block from the disk. While it was waiting for the disk, another process may have written to the same block, and in that case the cache contains newer data than the disk. So we must not replace them with the old data; instead the caller of [[readblock]] receives the contents of the cache.
 
 <<function implementations>>=
 int buffer_write (int dev, int blockno, char *block, char dirtyflag) {
@@ -25154,6 +25368,14 @@ int buffer_write (int dev, int blockno, char *block, char dirtyflag) {
       if ((buffer_cache[i].dev == dev) && (buffer_cache[i].blockno == blockno)) {
         pos = i; break;        // found it!
       }
+    }
+    if (dirtyflag == BUFFER_FROM_DISK) {
+      if (pos != -1) {         // block in cache is newer than the one on disk
+        memcpy (block, buffer_cache[pos].buf, BLOCK_SIZE);
+        mutex_unlock (buffer_lock);
+        return 0;
+      }
+      dirtyflag = BUFFER_CLEAN;
     }
   
     // if not found, create it
@@ -25868,7 +26090,7 @@ start [[qemu]] as follows:
 
 %nouse
 <<qemu invocation>>=
-qemu -m 64 -fda ulix-fd0.img -d cpu_reset -s -serial mon:stdio \
+qemu-system-i386 -m 64 -fda ulixboot.img -d cpu_reset -s -serial mon:stdio \
 -serial tcp::4444,server
 @
 
@@ -25927,6 +26149,7 @@ handle (busy, data ready, device fault and error):
 #define IDE_BSY       0x80     // 0b10000000  (bit 7),  device busy
 #define IDE_DRDY      0x40     // 0b01000000  (bit 6),  device ready
 #define IDE_DF        0x20     // 0b00100000  (bit 5),  drive fault
+#define IDE_DRQ       0x08     // 0b00001000  (bit 3),  data request
 #define IDE_ERR       0x01     // 0b00000001  (bit 0),  error
 @ %def IRQ_IDE IDE_CMD_READ IDE_CMD_WRITE IDE_CMD_IDENT IDE_BSY IDE_DRDY IDE_DF IDE_ERR
 
@@ -25989,6 +26212,8 @@ is accessible via the [[IO_IDE_SEC_COUNT]] port
 <<ide: read/write sector [[sector]] on device [[hd]]>>=
 idewait (0);
 outportb (IO_IDE_DISKSEL,   0xe0 | (hd<<4));   // select disk
+ide_delay ();                                  // give disk time to react
+idewait (0);
 outportb (IO_IDE_DEVCTRL,   0);                // generate interrupt
 outportb (IO_IDE_SEC_COUNT, 1);                // one sector
 @
@@ -26005,7 +26230,7 @@ target register 32 bits wide):
 outportb (IO_IDE_SECTOR,     sector        & 0xff);
 outportb (IO_IDE_SECTOR+1,  (sector >> 8)  & 0xff);
 outportb (IO_IDE_SECTOR+2,  (sector >> 16) & 0xff);
-outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | ((0xe + hd) @<< 4) );
+outportb (IO_IDE_SECTOR+3, ((sector >> 24) & 0x0f) | 0xe0 | (hd<<4) );
 @
 
 \end{itemize}
@@ -26015,11 +26240,13 @@ to the controller via the [[IO_IDE_COMMAND]] port \hex{1f7}:
 
 <<ide: read sector [[sector]] on device [[hd]]>>=
 <<ide: read/write sector [[sector]] on device [[hd]]>>
+hd_error = false;  hd_direction = HD_OP_READ;
 outportb (IO_IDE_COMMAND, IDE_CMD_READ);
 @
 
 <<ide: write sector [[sector]] on device [[hd]]>>=
 <<ide: read/write sector [[sector]] on device [[hd]]>>
+hd_error = false;  hd_direction = HD_OP_WRITE;
 outportb (IO_IDE_COMMAND, IDE_CMD_WRITE);
 @
 
@@ -26122,7 +26349,7 @@ static inline void repeat_outportsl (int port, void *addr, int cnt) {
                 "rep outsl" :
                 "=S" (addr), "=c" (cnt) :
                 "d" (port), "0" (addr), "1" (cnt) :
-                "cc");
+                "memory", "cc");
 }
 @ %def repeat_outportsl
 
@@ -26181,8 +26408,9 @@ We also need some global variables: [[hd_buf]] is a buffer that can store one se
 <<global variables>>=
 char hd_buf[HD_SECSIZE];
 lock hd_lock;
-char hd_direction;
-@ %def hd_buf hd_lock hd_direction
+volatile signed char hd_direction = HD_OP_NONE;
+volatile boolean     hd_error     = false;      // did the last operation fail?
+@ %def hd_buf hd_lock hd_direction hd_error
 We initialize the lock at system start-up:
 
 \index{kernel lock!for the hard disks}%
@@ -26195,17 +26423,22 @@ will transfer 1 KByte blocks of data. Since the hard disk controller
 defaults to transferring 512-bytes-sized sectors, we first provide
 functions for reading and writing such sectors.
 
+From the moment we talk to the controller until the process has been put to sleep, no interrupt may occur: Otherwise the interrupt handler could try to wake up a process which is not sleeping yet---and which would then sleep forever. (Before the first process starts, we also access the disk, and then interrupts are enabled.) The interrupt will not get lost: it stays pending until interrupts are enabled again.
+
 <<function implementations>>=
 void readsector_hd (int hd, int sector, char *buffer) {
+  if (sector < 0 || sector >= hd_size[hd]) {
+    printf ("ATA: illegal sector %d of disk %d\n", sector, hd);
+    memset (buffer, 0, HD_SECSIZE);
+    return;
+  }
   mutex_lock (hd_lock);
-    hd_direction = HD_OP_READ;
-    <<begin critical section in kernel>>
+    uint eflags = irq_save ();
     <<ide: read sector [[sector]] on device [[hd]]>>
     while (hd_direction == HD_OP_READ) { <<ide: put process to sleep>> }
-    <<ide: read data from the controller>>
-    // idewait (0);  // wait for interrupt   // REMOVE_DEBUGGING_CODE
+    irq_restore (eflags);
+    if (hd_error)  printf ("ATA: error reading sector %d of disk %d\n", sector, hd);
     memcpy (buffer, hd_buf, HD_SECSIZE);
-    hd_direction = HD_OP_NONE;
   mutex_unlock (hd_lock);
 }
 @ %def readsector_hd
@@ -26216,14 +26449,18 @@ letting it wait for the transfer to finish:
 
 <<function implementations>>=
 void writesector_hd (int hd, int sector, char *buffer) {
+  if (sector < 0 || sector >= hd_size[hd]) {
+    printf ("ATA: illegal sector %d of disk %d\n", sector, hd);
+    return;
+  }
   mutex_lock (hd_lock);
-    hd_direction = HD_OP_WRITE;
     memcpy (hd_buf, buffer, HD_SECSIZE);
-    <<begin critical section in kernel>>
+    uint eflags = irq_save ();
     <<ide: write sector [[sector]] on device [[hd]]>>
     <<ide: write data to the controller>>
     while (hd_direction == HD_OP_WRITE) { <<ide: put process to sleep>> }
-    hd_direction = HD_OP_NONE;
+    irq_restore (eflags);
+    if (hd_error)  printf ("ATA: error writing sector %d of disk %d\n", sector, hd);
   mutex_unlock (hd_lock);
 }
 @ %def writesector_hd
@@ -26266,7 +26503,7 @@ if (scheduler_is_active) {
   //               "from resign()\n",              // REMOVE_DEBUGGING_CODE
   //               current_task, system_ticks);    // REMOVE_DEBUGGING_CODE
 } else {
-  <<end critical section in kernel>>
+  wait_for_interrupt ();     // no processes yet, just wait
 }
 @
 
@@ -26291,19 +26528,15 @@ controller's memory to the buffer. That transfer happens
 in the interrupt handler, here we only let the process wait
 for an interrupt.
 
-\pagebreak
-
-<<ide: read data from the controller>>=
-idewait (0);
-inportb (IO_IDE_STATUS);  // read_ status, ack irq
-@
-
-Writing is similar:
+When we write, we must hand over the data after sending the command---but not before
+the controller asks for them by setting the DRQ bit (data request) in the status register:
 
 <<ide: write data to the controller>>=
-inportb          (IO_IDE_STATUS);                         // read_ status, ack irq
-repeat_outportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
-inportb          (IO_IDE_STATUS);                         // read_ status, ack irq
+if (idewait_data () == 0)
+  repeat_outportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
+else {
+  hd_error = true;  hd_direction = HD_OP_NONE;            // don't wait for interrupt
+}
 @
 
 Now the only missing bit is the interrupt handler which will
@@ -26342,17 +26575,17 @@ wake up the waiting process.
 
 <<function implementations>>=
 void ide_handler (context_t *r) {
-  switch (hd_direction) {
-    case HD_OP_READ:  repeat_inportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
-                      hd_direction = HD_OP_NONE;
-                      break;
+  byte status = inportb (IO_IDE_STATUS);          // read_ status, ack irq
+  if (hd_direction == HD_OP_NONE || (status & IDE_BSY))
+    return;                                       // no request waiting or not finished
 
-    case HD_OP_WRITE: hd_direction = HD_OP_NONE;
-                      break;
-
-    case HD_OP_NONE:  printf ("Funny IDE interrupt -- no request waiting\n");
-                      return; 
+  if (status & (IDE_ERR | IDE_DF))
+    hd_error = true;
+  else if (hd_direction == HD_OP_READ) {
+    if (!(status & IDE_DRQ))  return;             // no data yet
+    repeat_inportsl (IO_IDE_DATA, hd_buf, HD_SECSIZE / 4);
   }
+  hd_direction = HD_OP_NONE;                      // operation is complete
 
   if (scheduler_is_active) {
     int tid;
@@ -26365,35 +26598,50 @@ void ide_handler (context_t *r) {
 }
 @ %def ide_handler
 
-The last function we need to discuss in the context of reading form or writing to disk is
+Reading the status register also tells the controller that we have noticed the interrupt. The handler must do that in any case, otherwise the controller would keep its interrupt line active and the PIC would not recognize the next interrupt.
+
+The last functions we need to discuss in the context of reading from or writing to disk are
 
 %nouse
 <<function prototypes>>=
+void ide_delay ();
 int idewait (int checkerr);
-@ which waits if the IDE controller is not yet ready to receive the next command. It checks the [[IO_IDE_STATUS]] register's flags DRDY (device ready; bit 6) and BSY (busy; bit 7) and loops until the controller is ready and not busy.
+int idewait_data ();
+@ which wait for the IDE controller. After selecting a disk or sending a command, it takes up to 400~ns until the status register is valid. Reading the \emph{alternate status register} (which uses the same port as the device control register) takes at least 100~ns and has no side effects.
+
+[[idewait]] waits if the IDE controller is not yet ready to receive the next command. It checks the [[IO_IDE_STATUS]] register's flags DRDY (device ready; bit 6) and BSY (busy; bit 7) and loops until the controller is ready and not busy. [[idewait_data]] waits until the controller wants to transfer data. Both functions work whether interrupts are enabled or not, and they give up after some time if there is no reaction. Note that it would be wrong to enable the interrupts in these functions: Then the scheduler could run and activate another process while this one is still talking to the controller.
 
 <<function implementations>>=
+void ide_delay () {
+  for (int i = 0;  i < 4;  i++)  inportb (IO_IDE_DEVCTRL);
+}
+
 int idewait (int checkerr) {
-  <<enable interrupts>>
   int r;
-  for (;;) {
+  for (int i = 0;  ;  i++) {
     r = inportb (IO_IDE_STATUS);
     if ((r & (IDE_BSY | IDE_DRDY)) == IDE_DRDY)  break;  // ready, not busy
+    if (i == IDE_MAX_POLLS)  return -1;                  // timeout
   }
-  if (checkerr && (r & (IDE_DF|IDE_ERR)) != 0) {
-    <<disable interrupts>>
-    return -1;
-  } else {
-    if (current_task > 1) { <<disable interrupts>> }  // see comment
-    return 0;
-  }
-// OLD CODE:                                                        // REMOVE_DEBUGGING_CODE
-// while (((r = inportb (IO_IDE_STATUS)) & (IDE_BSY|IDE_DRDY)) != IDE_DRDY) // REMOVE_DEBUGGING_CODE
-//   printf ("=");                                                  // REMOVE_DEBUGGING_CODE
+  if (checkerr && (r & (IDE_DF|IDE_ERR)) != 0)  return -1;
+  return 0;
 }
-@ %def idewait
-%
-([[idewait()]] must enable interrupts and disable them again after an IDE interrupt has occurred. With the check for [[current_task > 1]] we treat the special case of disk access before scheduling has started, i.\,e., when we load the init program.)
+
+int idewait_data () {
+  ide_delay ();
+  for (int i = 0;  i < IDE_MAX_POLLS;  i++) {
+    int r = inportb (IO_IDE_STATUS);
+    if (r & IDE_BSY)              continue;              // other bits are not valid
+    if (r & (IDE_DF | IDE_ERR))   return -1;             // error
+    if (r & IDE_DRQ)              return 0;              // ready for data transfer
+  }
+  return -1;                                             // timeout
+}
+@ %def ide_delay idewait idewait_data
+
+<<constants>>=
+#define IDE_MAX_POLLS 5000000
+@ %def IDE_MAX_POLLS
 
 
 \subsection{Hard Disk Initialization}
@@ -26405,34 +26653,40 @@ ulonglong hd_size[2] = {-1, -1};
 @ %def hd_size
 record. If a disk is not available we keep the $-1$ value.
 
-The [[ata_init]] function selects a disk by sending the encoded disk number to the [[IO_IDE_DISKSEL]] port and then asks for \emph{identification}\marginnote{disk iden-\\ tification} by sending the [[IDE_CMD_IDENT]] command to port [[IO_IDE_COMMAND]]. The answer is 512 bytes long and copied into a buffer using the [[repeat_inportsl]] function. The disk size is then assembled from four bytes and written to the right [[hd_size]] array entry (and displayed in the boot messages).
+The [[ata_init]] function selects a disk by sending the encoded disk number to the [[IO_IDE_DISKSEL]] port (if the status register then contains 0 or \hex{ff}, there is no such disk) and then asks for \emph{identification}\marginnote{disk iden-\\ tification} by sending the [[IDE_CMD_IDENT]] command to port [[IO_IDE_COMMAND]]. The answer is 512 bytes long and copied into a buffer using the [[repeat_inportsl]] function. We must wait until these data are available, and we do not want an interrupt for this command, so we set the \emph{nIEN} bit (bit 1) of the device control register for a while. If the device answers with an error, it is not a hard disk (but e.\,g.\ a CD-ROM drive). The disk size is then assembled from four bytes and written to the right [[hd_size]] array entry (and displayed in the boot messages).
 
 We also use this function to install the interrupt handler.
 
 <<function implementations>>=
 void ata_init () {
   // detect installed hard disks
-  word buf[512]; short drivecount = 0;
+  word buf[256]; short drivecount = 0;
   char *names[2] = { "hda", "hdb" };
   printf ("ATA: ");
   for (int disk = 0;  disk < 2;  disk++) {
     outportb (IO_IDE_DISKSEL, 0xe0 | (disk<<4));         // select disk
-    for (int i = 0;  i < 1000;  i++) {
-      if (inportb (IO_IDE_STATUS) != 0) {
-        drivecount++;
-        outportb (IO_IDE_COMMAND, IDE_CMD_IDENT);        // identify!
-        repeat_inportsl (IO_IDE_DATA, buf, 256);         // 512 bytes = 256 words
-        hd_size[disk] =   (ulonglong)buf[100]       + (((ulonglong)buf[101])<<16)
-                      + (((ulonglong)buf[102])<<32) + (((ulonglong)buf[103])<<48);
-        if (drivecount > 1) printf (", ");
-        printf ("%s (%d KByte)", names[disk], 
-                hd_size[disk]/2);                        // 512-byte sectors!
-        break;
-      }
-    }
+    ide_delay ();
+    byte status = inportb (IO_IDE_STATUS);
+    if (status == 0 || status == 0xFF)  continue;        // no such disk
+    if (idewait (0) != 0)               continue;
+    outportb (IO_IDE_DEVCTRL, 2);                        // don't generate interrupt
+    outportb (IO_IDE_COMMAND, IDE_CMD_IDENT);            // identify!
+    if (idewait_data () != 0)           continue;        // no hard disk
+    repeat_inportsl (IO_IDE_DATA, buf, HD_SECSIZE / 4);  // 512 bytes = 256 words
+    drivecount++;
+    hd_size[disk] =   (ulonglong)buf[100]       + (((ulonglong)buf[101])<<16)
+                  + (((ulonglong)buf[102])<<32) + (((ulonglong)buf[103])<<48);
+    if (hd_size[disk] == 0)                              // disk supports only LBA28
+      hd_size[disk] = buf[60] + ((ulonglong)buf[61]<<16);
+    if (drivecount > 1) printf (", ");
+    printf ("%s (%d KByte)", names[disk], 
+            (int)(hd_size[disk]/2));                     // 512-byte sectors!
   }
   printf ("\n");
   outportb (IO_IDE_DISKSEL, 0xe0 | (0<<4));              // select disk 0
+  ide_delay ();
+  inportb  (IO_IDE_STATUS);                              // ack old interrupt
+  outportb (IO_IDE_DEVCTRL, 0);                          // allow interrupts
   
   // install the interrupt handler
   install_interrupt_handler (IRQ_IDE, ide_handler);
@@ -26625,6 +26879,27 @@ byte inb_delay (word __port) {
   return data;
 }
 @ %def outb_delay inb_delay
+
+Sometimes we need delays of a defined length. Do not use empty loops for that purpose: Their duration depends on the speed of the machine, and an optimizing compiler will remove them. If only few microseconds are needed, we can access the unused port several times: each access takes about one microsecond on a real machine (and more on a virtual one). For longer delays we wait for timer interrupts:
+
+%nouse
+<<function prototypes>>=
+void udelay (int us);
+void sleep_ticks (uint ticks);
+@
+
+<<function implementations>>=
+void udelay (int us) {
+  while (us-- > 0)  outportb (0xE0, 0);
+}
+
+void sleep_ticks (uint ticks) {     // 100 ticks = 1 second
+  uint start = system_ticks;
+  uint eflags = irq_save ();
+  while (system_ticks - start < ticks)  wait_for_interrupt ();
+  irq_restore (eflags);
+}
+@ %def udelay sleep_ticks
 
 
 \subsection{Setting Up the DMA Transfer}
@@ -26857,7 +27132,7 @@ if (!current_fdd->motor) {
                                 fdc_drive | (16 << fdc_drive));
   current_fdd->motor = 1;
   fdd[!fdc_drive].motor = 0;
-  for (int i = 0;  i < 500000;  i++);  // delay
+  sleep_ticks (HZ * 3 / 10);           // 300 ms until motor has reached its speed
 }
 @
 
@@ -26908,18 +27183,23 @@ void fdc_sleep ();
 
 <<function implementations>>=
 void fdc_sleep () {
-  if ((current_task > 1) && scheduler_is_active) {
-    // block process
+  // called with interrupts off
+  while (fdc_waits_interrupt) {
     fdc_is_busy = true;
-    <<begin critical section in kernel>>  // access thread table
-    block (&floppy_queue, TSTATE_WAITFLP);
-    debug_printf ("fdc_sleep going to call resign()\n");    // REMOVE_DEBUGGING_CODE
-    <<end critical section in kernel>>
-    <<resign>>
+    if (current_task > 0 && scheduler_is_active) {
+      // block process
+      block (&floppy_queue, TSTATE_WAITFLP);
+      debug_printf ("fdc_sleep going to call resign()\n");    // REMOVE_DEBUGGING_CODE
+      <<resign>>
+    } else {
+      wait_for_interrupt ();     // no processes yet, just wait
+    }
   }
   fdc_is_busy = false;
 };
 @ %def fdc_sleep
+
+Note that the function also waits if there are no processes yet (because the root filesystem or another early mounted volume may be on a floppy disk). Its loop ends when the interrupt handler or---in case of a timeout---the timer resets [[fdc_waits_interrupt]].
 
 It uses the global
 
@@ -26969,8 +27249,8 @@ We use two counters [[fdc_ticks]] and [[fdc_ticks_till_motor_stops]]: The first 
 <<global variables>>=
 int     fdc_ticks                  = 0;
 int     fdc_ticks_till_motor_stops = 0;
-boolean fdc_timeout                = false;
-boolean fdc_waits_interrupt        = false;
+volatile boolean fdc_timeout         = false;
+volatile boolean fdc_waits_interrupt = false;
 @ %def fdc_ticks fdc_timeout fdc_waits_interrupt fdc_ticks_till_motor_stops
 
 The [[fdc_timer]] function will be called from the timer handler, so we need to 
@@ -26995,7 +27275,7 @@ void fdc_timer () {
     fdc_timeout = true;
     fdc_wakeup ();
   } else if ((fdd[0].motor | fdd[1].motor) && 
-             ~(fdc_lock->l) && !--fdc_ticks_till_motor_stops) {
+             !(fdc_lock->l) && --fdc_ticks_till_motor_stops <= 0) {
     <<fdc stop motor>>
   }
 }
@@ -27017,7 +27297,9 @@ int wait_fdc_interrupt ();
 
 <<function implementations>>=
 int wait_fdc_interrupt () {
+  // called with interrupts off, so we cannot miss the interrupt
   fdc_ticks = 0;                  // reset the wait time
+  fdc_timeout = false;
   fdc_waits_interrupt = true;     // yes, we wait
   fdc_sleep ();
   if (fdc_timeout) {              // a timeout occurred
@@ -27053,13 +27335,15 @@ int fdc_seek () {
   
   if (fdc_need_reset || wait_fdc_interrupt ())  return false;
 
-  current_fdd->current_track = fdc_track;
   fdc_out (FLOPPY_SENSE);
 
   if (!fdc_getresults ())  return false;
   if ((fdc_results[0] & TEST_BITS) != SEEK_OK ||
-      fdc_results[1] != fdc_track * (current_fdd_type->trackstep + 1))
+      fdc_results[1] != fdc_track * (current_fdd_type->trackstep + 1)) {
+    current_fdd->calibrated = 0;         // we don't know where the head is
     return false;
+  }
+  current_fdd->current_track = fdc_track;
   return true;
 }
 @
@@ -27118,8 +27402,10 @@ mutex_lock (fdc_lock);
   spt = current_fdd_type->sectors * 2;  // 36 ??
   ctrack   = block / spt;
   csector  = block % spt;
+uint eflags = irq_save ();   // no interrupts while we talk to the controller
 @ and
 <<fdc: finish read/write sector>>=
+irq_restore (eflags);
 mutex_unlock (fdc_lock);
 if (result) return FD_SECSIZE;
 else        return 0;
@@ -27180,16 +27466,18 @@ void fdc_reset () {
   // debug_printf ("DEBUG: cli, in fdc_reset\n");    // REMOVE_DEBUGGING_CODE
   <<begin critical section in kernel>>
   outb_delay (IO_FLOPPY_OUTPUT, FLOPPY_DMAINT_ENABLE);
-  for (int i = 0;  i < 10000;  i++)  asm ("nop");   // wait a bit
+  udelay (20);                                      // wait a bit
   outb_delay (IO_FLOPPY_OUTPUT, FLOPPY_CONTROLLER_ENABLE | FLOPPY_DMAINT_ENABLE);
 
-  fdc_need_reset = 0;
+  fdc_need_reset = fdc_timeout = 0;
   fdd[0].calibrated = fdd[1].calibrated = 0;
   fdd[0].motor      = fdd[1].motor      = 0;
 
   if (wait_fdc_interrupt ())  printf ("FDC: can't reset controller (timeout)\n");
-  fdc_out (FLOPPY_SENSE);
-  if (!fdc_getresults ())  printf ("FDC: can't reset controller\n");
+  for (int i = 0;  i < 4;  i++) {        // the controller reports a status change
+    fdc_out (FLOPPY_SENSE);              // for each of the four possible drives
+    if (!fdc_getresults ()) { printf ("FDC: can't reset controller\n"); break; }
+  }
 }
 @ %def fdc_reset
 
@@ -27259,6 +27547,7 @@ void fdc_init () {
     enable_interrupt (IRQ_FDC);
     outportb (IO_FLOPPY_RATE,    0); // FDC Reset
     outportb (IO_FLOPPY_OUTPUT, 12); // enable DMA, disable Reset
+    fdc_need_reset = 1;              // do a proper reset before first access
   }
 }
 @ %def fdc_init
@@ -27670,6 +27959,7 @@ two variables [[sig_pending]] and [[sig_blocked]] for storing those bits:
 
 <<more TCB entries>>=
   sighandler_t sighandlers[32];
+  memaddress   sigreturn_addr;     // code which is executed after a handler
   unsigned long sig_pending;
   unsigned long sig_blocked;
 @
@@ -27847,7 +28137,12 @@ case SIGCONT:   if (tcb->state == TSTATE_STOPPED) {
 \item The [[SIGKILL]] signal:
 
 <<[[u_kill]]: special cases>>=
-case SIGKILL:   <<[[u_kill]]: remove thread from queue>>
+case SIGKILL:   if (tcb->state == TSTATE_WAITHD || tcb->state == TSTATE_WAITFLP ||
+                    tcb->state == TSTATE_WAITSD || tcb->state == TSTATE_LOCKED) {
+                  tcb->sig_pending |= (1<<SIGKILL);     // must finish its work first
+                  return 0;
+                }
+                <<[[u_kill]]: remove thread from queue>>
                 tcb->used = false;
                 tcb->state = TSTATE_EXIT;
                 <<[[u_kill]]: write kill message>>
@@ -27860,6 +28155,14 @@ case SIGKILL:   <<[[u_kill]]: remove thread from queue>>
 @
 
 \end{itemize}
+
+We cannot kill a process right away if it waits for a disk or a kernel lock: It is in the middle of a system call and may itself hold locks (e.\,g.\ the one that protects the hard disk controller) which would never be released again. In that case we only set the pending bit for [[SIGKILL]]. The process will terminate when it is about to return to user mode: The system call handler and the scheduler check whether the bit is set.
+
+<<terminate process because of delayed SIGKILL>>=
+thread_table[current_task].sig_pending &= ~(1<<SIGKILL);
+r->ebx = -1;  // exit_ code for this process
+syscall_exit (r);
+@
 
 We want to notify the user that the process was killed, so we write a ``Killed'' message onto the terminal that the task uses. For that purpose we need to temporarily change the value of [[thread_table[current_task].terminal]] (since [[printf()]] uses that value to find its target) and restore it after writing:
 
@@ -27996,9 +28299,11 @@ to arguments and of the return value to the \register{EAX} register:
 void syscall_signal (context_t *r) {
   // ebx: signal_ number
   // ecx: address of signal_ handler
+  // edx: address of the code that makes the sigreturn_ system call
   int signo         = r->ebx;
   sighandler_t func = (sighandler_t)r->ecx;
   func = u_signal (signo, func);
+  thread_table[current_task].sigreturn_addr = r->edx;
   eax_return (func);
 };
 @ %def syscall_signal
@@ -28015,15 +28320,17 @@ possible signal numbers (0--31) and check the bits in [[sig_pending]].
 (Remember that [[t_new]] points to the newly chosen process' TCB.)
 
 Note that we only modify the stack (and the \register{EIP}\index{register!EIP}\index{EIP register} value) if the process
-is currently running in user mode (i.\,e., [[t_new->regs.eip < 0xc0000000]]),
+is currently running in user mode (i.\,e., [[r->eip < 0xc0000000]]),
 because otherwise we would change the kernel stack (making the signal
 handler run with kernel privileges).
 
 <<scheduler: check pending signals>>=
-for (int signo = 0;  signo < 32;  signo++) {
+for (int signo = 31;  signo >= 0;  signo--) {
   if ((t_new->sig_pending & (1<<signo)) != 0    // signal_ is pending
-      && t_new->regs.eip < 0xc0000000) {        // and thread is in user mode
-    if (t_new->sighandlers[signo] == SIG_DFL) {
+      && r->eip < 0xc0000000) {                 // and thread is in user mode
+    if (signo == SIGKILL) {
+      <<terminate process because of delayed SIGKILL>>
+    } else if (t_new->sighandlers[signo] == SIG_DFL) {
       ;    // nop                               // default action, cannot happen
     } else if (t_new->sighandlers[signo] == SIG_IGN) {
       ;    // nop                               // ignored, should not happen
@@ -28032,23 +28339,65 @@ for (int signo = 0;  signo < 32;  signo++) {
       <<modify process to execute signal handler>>
     }
     t_new->sig_pending &= ~(1<<signo);          // remove bit
-    break;                                      // only one handler at a time
   }
 }
 @
 
-When a handler exists, we modify both the (user mode) stack and the \register{EIP}\index{register!EIP}\index{EIP register} register.
+If several signals are pending, each iteration interrupts the handler that was set up by the previous one before it has executed its first instruction. We count backwards, so the handler for the smallest signal number runs first.
+
+When a handler exists, we modify both the (user mode) stack and the \register{EIP}\index{register!EIP}\index{EIP register} register. The process can be interrupted at any point, even between two machine instructions which belong to the same C statement. So we must not overwrite anything on its stack, and all registers (including the flags) must have their old values when the process continues after the handler has returned. That is why we store the complete context on the stack. Below it we create the stack frame which the handler expects: its return address and its argument.
+
+But where shall the handler return to? Some code must restore the context, and only the kernel can do that. We add a new system call \verb#sigreturn# for this purpose. The return address points to two machine instructions which make that system call:\marginnote{trampoline} the function [[signal_return]] in the user mode library. The library function [[signal]] tells the kernel its address (in the \register{EDX} register).
+\index{signal!trampoline}\index{trampoline (signal handler)}%
+
+(The kernel could also write these instructions to the stack. But a program that executes code on its stack is a bad idea: it is a security problem, and it is extremely slow in an emulator such as [[qemu]] which must then treat each write access to the stack as a possible modification of the program.)
+
+<<public type definitions>>=
+struct signal_frame {
+  memaddress ret_addr;    // return address of the handler: signal_return
+  uint       signo;       // argument of the handler
+  context_t  context;     // registers of the interrupted process
+};
+@ %def signal_frame
 
 <<modify process to execute signal handler>>=
-// Note: t_new->regs has already been copied to r
-memaddress oldeip = r->eip;
-r->eip = (memaddress)t_new->sighandlers[signo];
-// push signal_ number and oldeip on user mode stack
-// int xx = PEEK_UINT (r->useresp);                      // REMOVE_DEBUGGING_CODE
-// printf ("\nDEBUG: OLD STACK CONTENT: 0x%x\n", xx);    // REMOVE_DEBUGGING_CODE
-POKE_UINT (r->useresp, signo);   // overwrites old RET address
-r->useresp -= 4;
-POKE_UINT (r->useresp, oldeip);  // writes new RET address
+struct signal_frame *frame = (struct signal_frame *)
+  ((r->useresp - sizeof (struct signal_frame)) & ~3);
+frame->context  = *r;
+frame->signo    = signo;
+frame->ret_addr = t_new->sigreturn_addr;
+r->useresp = (memaddress)frame;
+r->eip     = (memaddress)t_new->sighandlers[signo];
+@
+
+When the handler executes its [[ret]] instruction, the return address is removed from the stack. So in the system call handler, the stack pointer points to the [[signo]] element of the structure. The process could have changed the saved context, so we only accept values which do not give it more privileges: the segment registers keep their values, and from the flags register we only restore the arithmetic flags and the direction flag.
+
+\syscallindex{sigreturn}%
+%nouse
+<<syscall prototypes>>=
+void syscall_sigreturn (context_t *r);
+@
+
+<<public constants>>=
+#define __NR_sigreturn 527
+@ %def __NR_sigreturn
+
+<<syscall functions>>=
+void syscall_sigreturn (context_t *r) {
+  struct signal_frame *frame = (struct signal_frame *)(r->useresp - 4);
+  if ((memaddress)frame > TOP_OF_USER_MODE_STACK - sizeof (struct signal_frame))
+    return;                                          // illegal stack address
+  context_t c = frame->context;
+  if (c.eip >= TOP_OF_USER_MODE_STACK)  return;      // illegal return address
+  r->eax = c.eax;  r->ebx = c.ebx;  r->ecx = c.ecx;  r->edx = c.edx;
+  r->esi = c.esi;  r->edi = c.edi;  r->ebp = c.ebp;
+  r->eip = c.eip;  r->useresp = c.useresp;
+  r->eflags = (r->eflags & ~0xcd5) | (c.eflags & 0xcd5);
+}
+@ %def syscall_sigreturn
+
+<<initialize syscalls>>=
+install_syscall_handler (__NR_sigreturn, syscall_sigreturn);
 @
 
 
@@ -28068,19 +28417,26 @@ int kill (int pid, int signo) {
   return syscall3 (__NR_kill, pid, signo);
 }
 
-int raise (signo) {
+int raise (int signo) {
   return kill (getpid (), signo);
 }
 
+void signal_return (void);     // never called directly, only used as return address
+__asm__ (".globl signal_return \n"
+         "signal_return: \n"
+         "  movl $527, %eax \n"    // __NR_sigreturn
+         "  int $0x80");
+
 sighandler_t signal (int sig, sighandler_t func) {
-  return (sighandler_t)syscall3 (__NR_signal, sig, (memaddress)func);
+  return (sighandler_t)syscall4 (__NR_signal, sig, (memaddress)func,
+                                 (memaddress)signal_return);
 }
 @ %def kill signal raise
 
 
 \subsection{Example Program}
 
-We end this chapter with an example program that you can also find on the \UlixI{} disk image: \path!/bin/sigtest! forks, registers two signal handlers in the child and sends two signals twice from the parent process. Both processes otherwise print sequences of ``p''s or ``c''s to show that they are active. The expected behavior is that the output is interrupted with four messages from the two signal handlers.
+We end this chapter with an example program that you can also find on the \UlixI{} disk image: \path!/bin/sigtest! registers two signal handlers, forks, and sends two signals from the parent process to the child process. (The child inherits the handlers. If it registered them after the [[fork]], the signals might arrive too early and terminate the process.) Both processes otherwise print sequences of ``p''s or ``c''s to show that they are active. The expected behavior is that the output is interrupted with messages from the two signal handlers.
 
 %nouse
 <<example for signal handlers>>=
@@ -28091,10 +28447,10 @@ void handler2 (int sig);
 void waste_time ();
 
 int main (int argc, char *argv[]) {
+  signal (5, handler1);     // register handler 1
+  signal (6, handler2);     // register handler 2
   int i; int pid = fork ();
   if (pid == 0) {                                    // child
-    signal (5, handler1);   // register handler 1
-    signal (6, handler2);   // register handler 2
     for (i = 0; i < 40; i++) { printf ("c"); waste_time (); }
     exit (0);
   } else {                                          // parent
@@ -29285,7 +29641,7 @@ int ulixlib_printchar (byte c);
 
 %BREAK BEFORE DEFINES
 <<ulixlib function implementations>>=
-int ulixlib_printchar (byte c) { write (STDOUT_FILENO, &c, 1); }
+int ulixlib_printchar (byte c) { return write (STDOUT_FILENO, &c, 1); }
 
 #define putchar(c) ulixlib_printchar(c)
 
@@ -30023,14 +30379,12 @@ If you want to build \UlixI{} yourself, you need several tools which might not b
 \item \textbf{Linux operating system}
 \vspace{-1mm}%
 
-Any 32-bit version of Linux\index{Linux!Ulix development}\index{Debian Linux (Ulix development)} will work, provided that you can install the correct version of the C compiler (see next point). There was also one positive report of a developer using FreeBSD\index{FreeBSD operating system!Ulix development}, and \UlixI{} can also be compiled on Mac OS X, but that requires some more work (see Section~\ref{sec:mac-toolchain}). In principle a 64-bit Linux system should work as well, but that would require some extra work because in default 64-bit installations the compiler cannot create 32-bit binaries.
+Any version of Linux\index{Linux!Ulix development}\index{Debian Linux (Ulix development)} will work (see the next point for the C compiler). There was also one positive report of a developer using FreeBSD\index{FreeBSD operating system!Ulix development}, and \UlixI{} can also be compiled on Mac OS X, but that requires some more work (see Section~\ref{sec:mac-toolchain}). On a 64-bit x86 Linux system the default compiler can create 32-bit code; no additional 32-bit libraries are needed.
 
-\item \textbf{GNU C compiler, version 4.4}
+\item \textbf{GNU C compiler}
 \vspace{-1mm}%
 
-The \UlixI{} sources can be compiled with older or newer versions of the GNU C compiler\index{GNU C compiler} [[gcc]] (\url{https://gcc.gnu.org/}), but when we experimentally picked a different version than 4.4, the resulting kernel did not work. This is likely caused by different code optimization.
-We successfully used GCC 4.4.5 on a 32-bit version of Debian Linux 6.0.1 (Squeeze, \url{https://www.debian.org/releases/squeeze/}).
-If it turns out that your compiler version cannot compile \UlixI{} and you do not have the option to install GCC 4.4, then you will need to download the development environment, see Section~\ref{sec:build:download-dev-env}.
+Early versions of \UlixI{} had to be compiled with version 4.4 of the GNU C compiler\index{GNU C compiler} [[gcc]] (\url{https://gcc.gnu.org/}), because the creation of processes and the context switch depended on the exact layout of the stack frames that this version generated. This is no longer the case: the current version was tested with GCC 13.1 and also accepted by the stricter GCC 14.2. On machines whose native compiler does not create x86 code (or no ELF files, as on OS~X) you need a cross compiler for the target \verb#i686-elf# or \verb#x86_64-elf#.
 
 \pagebreak
 \item \textbf{NASM assembler}
@@ -30042,7 +30396,7 @@ Debian: NASM version 2.08.01 compiled on Jun  2 2010
 OS X:   NASM version 0.98.40 (Apple Computer, Inc. build 11) compiled on May 18 
         2009
 \end{Verbatim}
-Both versions worked well, but others should, too, because the assembler must always produce the same object files from the code: Assembler code will not be optimized.
+Both versions worked well (as does version 2.16.01), and others should, too, because the assembler must always produce the same object files from the code: Assembler code will not be optimized.
 
 \item \textbf{NoWEB}
 \vspace{-1mm}%
@@ -30067,7 +30421,7 @@ Install the \emph{mtools}\pcindex{mtools software}{\texttt{mtools} software} pac
 \item \textbf{qemu}
 \vspace{-1mm}%
 
-You will also need the [[qemu]]\index{qemu PC emulator@\texttt{qemu} PC emulator} PC emulator (\url{http://www.qemu.org/}). While \UlixI{} might run on other Intel"=x86"=based hardware, we only tested it in the [[qemu]] and Bochs PC emulators\index{Bochs PC emulator}, and of those two only [[qemu]] was able to boot and run it. We also successfully used the Q program on OS~X (\url{http://www.kju-app.org/}) which is a GUI for [[qemu]]; the package contains a [[qemu]] version, so installing Q is enough for running \UlixI{}.
+You will also need the [[qemu]]\index{qemu PC emulator@\texttt{qemu} PC emulator} PC emulator (\url{http://www.qemu.org/}). The current version of \UlixI{} was tested with [[qemu]] 9.2, both with pure emulation and with hardware virtualization, and also in a virtual machine of VirtualBox~7.2.
 
 \end{itemize}
 
@@ -30168,7 +30522,7 @@ notangle ulix-book.nw | sh
 
 That command will extract the following root chunk [[<<*>>]] of the document which contains a simple shell script that in turn creates some directories and makefiles. You will also need to download and decompress the disk images and some additional files that help with the PDF file generation. If you don't press [Ctrl-C], the script will do that for you automatically.
 
-The Makefiles are intended to work on a Debian Linux 6.0.1 system that has all the required tools installed. If they do not work, you might want to inspect the \verb#Makefile# files in \path!bin-build/!, \path!lib-build/! and \path!tex-build/! which are extracted from the [[<<bin-build/Makefile>>]], [[<<lib-build/Makefile>>]] and [[<<tex-build/Makefile>>]] code chunks (see below).
+The Makefiles are intended to work on Linux and macOS systems that have all the required tools installed (GNU [[make]], a [[gcc]] and binutils which can create 32-bit x86 code, [[nasm]], [[noweb]], [[mtools]], Python~3 and [[qemu]]). If they do not work, you might want to inspect the \verb#Makefile# files in \path!bin-build/!, \path!lib-build/! and \path!tex-build/! which are extracted from the [[<<bin-build/Makefile>>]], [[<<lib-build/Makefile>>]] and [[<<tex-build/Makefile>>]] code chunks (see below).
 
 %BEGIN NOSYNTAX
 %nouse
@@ -30182,17 +30536,18 @@ if [ $files != 1 ]; then
   exit
 fi
 
-for dir in bin-build lib-build/tools lib-build/diskfiles/bin mountpoint tex-build
+for dir in bin-build lib-build/tools lib-build/diskfiles/bin tex-build
 do
   mkdir -p ${dir}
 done
-for file in Makefile bin-build/Makefile lib-build/Makefile lib-build/process.ld \
+for file in Makefile toolchain.mk bin-build/Makefile lib-build/Makefile \
+lib-build/process.ld lib-build/minixfs.py \
 lib-build/tools/Makefile lib-build/tools/process.ld tex-build/Makefile \
 bin-build/assembler-parser.py tex-build/filter-uses.py module.nw lib-build/init.c
 do
   notangle -R${file} -t8 ${litprog} > ${file}
 done
-chmod a+x bin-build/assembler-parser.py tex-build/filter-uses.py
+chmod a+x bin-build/assembler-parser.py lib-build/minixfs.py tex-build/filter-uses.py
 
 webroot="http://ulixos.org/files/0.12"
 echo "You can download the disk images if you don't have them yet:"
@@ -30203,6 +30558,8 @@ echo "  wget ${webroot}/ulix-hda.img.gz"
 echo "  wget ${webroot}/ulix-hdb.img.gz"
 echo "Then uncompress them with"
 echo "  gunzip *.gz"
+echo "and rename them: ulix-fd0.img to ulixboot.img, ulix-fd1.img to"
+echo "minixdata-old.img, ulix-hda.img to minixdata.img, ulix-hdb.img to bigdisk.img"
 echo "Similarly, change to tex-build/ and type:"
 echo "  wget ${webroot}/noweb.sty.gz"
 echo "  wget ${webroot}/grep-patterns.gz"
@@ -30219,6 +30576,8 @@ for image in fd0 fd1 hda hdb; do
   wget ${webroot}/ulix-${image}.img.gz
   gunzip ulix-${image}.img.gz
 done
+mv ulix-fd0.img ulixboot.img;    mv ulix-fd1.img minixdata-old.img
+mv ulix-hda.img minixdata.img;   mv ulix-hdb.img bigdisk.img
 cd ../tex-build
 for file in noweb.sty grep-patterns; do
   echo wget ${webroot}/${file}.gz
@@ -30242,141 +30601,231 @@ The development root folder contains the following makefile that will make kerne
 all: tools bin
 
 pdf: ulix-book.nw
-	make -C tex-build
+	$(MAKE) -C tex-build
 
 bin: ulix-book.nw
-	make -C bin-build
+	$(MAKE) -C bin-build
 
-run:
-	make -C bin-build run
-
-runs:
-	make -C bin-build runs
+run runs emulate nolog vm-disks:
+	$(MAKE) -C bin-build $@
 
 tools: ulix-book.nw
-	make -C lib-build
+	$(MAKE) -C lib-build
 
 clean:
-	make -C lib-build clean
-	make -C bin-build clean
-	make -C tex-build clean
+	$(MAKE) -C lib-build clean
+	$(MAKE) -C bin-build clean
+	$(MAKE) -C tex-build clean
+
+# create a new root disk (deletes all changes made from inside Ulix)
+mkfs:
+	$(MAKE) -C lib-build clean-image
+
+.PHONY: all pdf bin run runs emulate nolog vm-disks tools clean mkfs
 @
 \end{multicols}
+
+The settings for the compiler, the assembler and the linker are the same for the kernel, the library and the applications, so the makefiles include them from a common file \path!toolchain.mk!. \UlixI{} is a 32-bit system, but most of today's compilers create 64-bit code by default. The makefile searches for a compiler and binutils for the x86 architecture (a cross compiler or the native one of a Linux PC) and tells it to create 32-bit code. The long list of options is needed because modern compilers make assumptions about the environment of a program that are not valid for an operating system kernel: They use SSE registers, create position-independent code, add calls to stack checking functions, or replace loops with calls of [[memcpy]] or [[memset]].
+
+%BEGIN NOSYNTAX
+%nouse
+<<toolchain.mk>>=
+# Compiler, assembler and linker settings shared by all makefiles.
+#
+# Ulix is a 32-bit x86 system. The first toolchain found in this list is used;
+# force another one with, e.g.,  make CROSS=i686-elf-  or  make CC=... LD=...
+
+CROSS_CANDIDATES = i686-elf- i586-elf- i386-elf- x86_64-elf- \
+                   i686-linux-gnu- x86_64-linux-gnu-
+
+ifndef CROSS
+  CROSS := $(shell for p in $(CROSS_CANDIDATES); do \
+             if command -v $${p}gcc >/dev/null 2>&1; then echo $$p; break; fi; done)
+endif
+
+# make predefines CC=cc and LD=ld: replace these, but respect the user's choice
+ifeq ($(origin CC),default)
+  CC := $(CROSS)gcc
+endif
+ifeq ($(origin LD),default)
+  LD := $(CROSS)ld
+endif
+OBJDUMP ?= $(CROSS)objdump
+ASM     ?= nasm
+PYTHON  ?= python3
+
+ASMFLAGS = -f elf32
+
+# The compiler must create plain 32-bit code for a program without a runtime
+# environment: no FPU/SSE registers (the kernel does not save them), no
+# position-independent code, no stack protector, no calls to C library functions
+OPTFLAGS = -O0 -g
+ARCHFLAGS = -m32 -march=i686 -mgeneral-regs-only \
+  -std=gnu99 -fgnu89-inline -ffreestanding -nostdlib -nostdinc -fno-builtin \
+  -fno-stack-protector -fno-pic -fno-pie -fcf-protection=none \
+  -fno-asynchronous-unwind-tables -fno-strict-aliasing -fwrapv \
+  -fno-delete-null-pointer-checks -fno-tree-loop-distribute-patterns
+
+# gcc 14 turned these into errors; older versions shall behave identically
+WARNFLAGS = -Werror=implicit-function-declaration -Werror=implicit-int \
+  -Werror=int-conversion -Werror=incompatible-pointer-types -Werror=return-type
+
+COMPILE = $(CC) $(ARCHFLAGS) $(OPTFLAGS) $(WARNFLAGS) $(CFLAGS) -c
+
+LDFLAGS := -m elf_i386 -static -z noexecstack --build-id=none \
+  $(shell $(LD) --help 2>/dev/null | grep -q no-warn-rwx-segments && \
+          echo --no-warn-rwx-segments)
+
+.PHONY: check-toolchain
+check-toolchain:
+	@echo 'int x;' | $(CC) $(ARCHFLAGS) -x c -c -o check.tmp - || \
+	  { echo "$(CC) cannot create 32-bit x86 code. Install an i686-elf or"; \
+	    echo "x86_64-elf cross compiler (see README.md)."; exit 1; }
+	@rm -f check.tmp
+	@$(LD) -V | grep -q elf_i386 || \
+	  { echo "$(LD) cannot create 32-bit x86 ELF files (see README.md)."; exit 1; }
+@
+%END NOSYNTAX
+
+The kernel can also be compiled with optimization (e.\,g.\ [[make CFLAGS=-O1]]), but we use [[-O0]] because the machine code is easier to compare with the C code. (With [[-O2]] the kernel file does not fit on the boot floppy image.)
 
 The \path!bin-build/! directory is used for compiling the kernel source file \path!ulix.c!, assembling the Assembler source file \path!start.asm! and linking the generated object files to create the kernel binary \path!ulix.bin!.
 
 %nouse
 <<bin-build/Makefile>>=
-OS=Linux
-LD=ld
-CC=/usr/bin/gcc-4.4
-OBJDUMP=objdump
-CFLAGS=-O0 -m32 -mstackrealign
-
-HDA_IMG=ulix-hda.img
-HDB_IMG=ulix-hdb.img
-FD0_IMG=ulix-fd0.img
-FD1_IMG=ulix-fd1.img
-
-ASM=nasm
-ASMFLAGS=-f elf
-TEXSRC_FILE=../ulix-book.nw
-TEXSRC_MODULE_FILE=../module.nw
-EXTRACT_FILES=ulix.c start.asm ulix.ld
-
 all: build
 
-build:	extract parse asm compile linking objdump mtools
+include ../toolchain.mk
 
-extract: 
-	notangle -L -Rulix.c $(TEXSRC_FILE) > ulix.c; true
+BOOT_IMG=ulixboot.img
+HDA_IMG=minixdata.img
+HDB_IMG=bigdisk.img
+FD1_IMG=minixdata-old.img
+
+TEXSRC_FILE=../ulix-book.nw
+TEXSRC_MODULE_FILE=../module.nw
+
+# --- qemu: use hardware virtualization if possible, otherwise emulate
+QEMU ?= $(shell command -v qemu-system-x86_64 || command -v qemu-system-i386)
+ifeq ($(shell uname -s),Darwin)
+  ACCEL ?= -accel hvf -accel tcg
+else
+  ACCEL ?= -accel kvm -accel tcg
+endif
+
+QEMU_OPTIONS=-m 64 -rtc base=localtime -boot a \
+  -drive if=floppy,index=0,format=raw,file=$(BOOT_IMG) \
+  -drive if=floppy,index=1,format=raw,file=$(FD1_IMG) \
+  -drive if=ide,index=0,format=raw,file=$(HDA_IMG) \
+  -drive if=ide,index=1,format=raw,file=$(HDB_IMG)
+
+build: check-toolchain extract parse asm compile linking objdump mtools
+
+# module.c and module.h are only extracted if there is a module.nw file
+extract:
+	notangle -L -Rulix.c $(TEXSRC_FILE) > ulix.c.pre; true
 	notangle -Rstart.asm $(TEXSRC_FILE) > start.asm
 	notangle -Rulix.ld $(TEXSRC_FILE) > ulix.ld
-	notangle -L -Rmodule.c $(TEXSRC_MODULE_FILE) > module.c
-	notangle -L -Rmodule.h $(TEXSRC_MODULE_FILE) > module.h
+	if [ -f $(TEXSRC_MODULE_FILE) ]; then \
+	  notangle -L -Rmodule.c $(TEXSRC_MODULE_FILE) > module.c.pre && \
+	  notangle -L -Rmodule.h $(TEXSRC_MODULE_FILE) > module.h; fi
 
-parse:
-	mv ulix.c ulix.c.pre
-	./assembler-parser.py ulix.c.pre ulix.c
-	sed -ie "s/SCRIPTBUILDDATE/`date`/" ulix.c
+parse: extract
+	sed -e 's/^#line .*/\/\/ old line comment removed/' \
+	    -e "s/SCRIPTBUILDDATE/`LC_ALL=C date`/" ulix.c.pre > ulix.c.tmp
+	$(PYTHON) assembler-parser.py ulix.c.tmp ulix.c
+	rm ulix.c.tmp
+	$(PYTHON) assembler-parser.py module.c.pre module.c
 
-asm:
-	mv module.c module.c.pre
-	./assembler-parser.py module.c.pre module.c
+asm: extract
 	$(ASM) $(ASMFLAGS) -o start.o start.asm
 
-compile:
-	$(CC) $(CFLAGS) -fno-stack-protector -std=c99 -g -nostdlib -nostdinc \
-	-fno-builtin -I./include -c -o module.o module.c
-	$(CC) $(CFLAGS) -fno-stack-protector -std=c99 -g -nostdlib -nostdinc \
-	-fno-builtin -I./include -c -o ulix.o -aux-info ulix.aux ulix.c
+compile: parse
+	$(COMPILE) -o module.o module.c
+	$(COMPILE) -o ulix.o -aux-info ulix.aux ulix.c
 
-linking:
-	$(LD) $(LDFLAGS) -T ulix.ld -o ulix.bin *.o 
+linking: asm compile
+	$(LD) $(LDFLAGS) -T ulix.ld -o ulix.bin start.o module.o ulix.o
 
-mtools:
-	mcopy -o -i $(FD0_IMG) ulix.bin ::
+mtools: linking
+	mcopy -o -i $(BOOT_IMG) ulix.bin ::
 
-objdump:
+objdump: linking
 	$(OBJDUMP) -M intel -D ulix.bin > ulix.dump
-	cat ulix.dump | grep -e '^[^ ]* <' | sed -e 's/<//' -e 's/>://' > ulix.sym
+	grep -e '^[^ ]* <' ulix.dump | sed -e 's/<//' -e 's/>://' > ulix.sym
 
 clean:
-	rm -f ./*.o ./*.c ./*.h ./*.pre ./ulix.bin ./ulix.aux ./ulix.ce 
-	rm -f ./ulix.dump* ./*asm ./*.objdump ./*sym
+	rm -f ./*.o ./ulix.c ./ulix.c.pre ./module.c ./ulix.bin ./ulix.aux
+	rm -f ./ulix.dump ./start.asm ./ulix.ld ./ulix.sym
 
-run: 
-	qemu -m 64 -rtc base=localtime -boot a -fda $(FD0_IMG) -fdb $(FD1_IMG) \
-	-hda $(HDA_IMG) -hdb $(HDB_IMG) -d cpu_reset -s -serial mon:stdio | \
-	tee ulix.output
+run:
+	$(QEMU) $(ACCEL) $(QEMU_OPTIONS) -d cpu_reset $(DEBUGGER) -serial mon:stdio | \
+	  tee ulix.output
 
-nolog: 
-	qemu -m 64 -rtc base=localtime -boot a -fda $(FD0_IMG) -fdb $(FD1_IMG) \
-	-hda $(HDA_IMG) -hdb $(HDB_IMG) -d cpu_reset
+runs nolog:
+	$(QEMU) $(ACCEL) $(QEMU_OPTIONS)
+
+# pure emulation, never uses the virtualization functions of the CPU;
+# gdb can connect to port 1234 (not available with every kind of virtualization)
+emulate:
+	$(MAKE) run ACCEL="-accel tcg" DEBUGGER=-s
+
+# disk images for other virtualization programs: VirtualBox (vdi), VMware (vmdk)
+vm-disks:
+	for disk in $(HDA_IMG) $(HDB_IMG); do for format in vdi vmdk; do \
+	  qemu-img convert -f raw -O $$format $$disk $${disk%.img}.$$format || exit 1; \
+	done; done
+
+.PHONY: all build extract parse asm compile linking mtools objdump clean \
+  run runs nolog emulate vm-disks
 @
 
-The \path!lib-build/! directory is used for compiling the user mode library (from its source files \path!ulixlib.c! and \path!ulixlib.h!) and the user mode applications in \path!lib-build/tools/!. The generated \UlixI{} binaries will be placed in \path!lib-build/diskfiles/! and then copied to the hard disk image file \path!bin-build/ulix-hda.img!.
+[[make run]] starts [[qemu]] with hardware virtualization\index{virtualization} (via KVM on Linux and via the Hypervisor framework on a Mac with an Intel CPU), and if that is not available, [[qemu]] emulates the CPU. [[make emulate]] always uses the emulation. If you want to use a different virtualization program, [[make vm-disks]] converts the images of the two hard disks to the formats that VirtualBox and VMware understand; the floppy images can be used without a conversion. The virtual machine needs an IDE controller (PIIX3 or PIIX4), a floppy controller and 64~MByte of memory, and it must boot from the floppy disk in BIOS mode.
 
-You might want to set up your Linux system so that you can run \verb#sudo# without entering a password, otherwise making the files in this directory will ask for your password.
+The \path!lib-build/! directory is used for compiling the user mode library (from its source files \path!ulixlib.c! and \path!ulixlib.h!) and the user mode applications in \path!lib-build/tools/!. The generated \UlixI{} binaries will be placed in \path!lib-build/diskfiles/! and then copied to the hard disk image file \path!bin-build/minixdata.img!. For that task we use the Python program \path!minixfs.py! which can modify a Minix filesystem without mounting it (see Section~\ref{sec:minixfs-py}), so neither Linux nor administrator privileges are needed.
 
 %nouse
 <<lib-build/Makefile>>=
-OS=Linux
-LD=ld
-CC=/usr/bin/gcc-4.4
-OBJDUMP=objdump
-
-NOWEBFILE=../ulix-book.nw
-ROOTDISK=../bin-build/ulix-hda.img
-
-CCOPTIONS=-nostdlib -ffreestanding -fforce-addr -fomit-frame-pointer \
--fno-function-cse -nostartfiles -mtune=i386 -momit-leaf-frame-pointer -O0
-CCASMOPTIONS=-fverbose-asm -masm=intel
-LDOPTIONS=-static -s
-
 all: build
 
-build: extract compile image
+include ../toolchain.mk
+
+NOWEBFILE=../ulix-book.nw
+ROOTDISK=../bin-build/minixdata.img
+MINIXFS=$(PYTHON) minixfs.py
+
+build: check-toolchain extract compile image
 
 extract:
-	notangle -L -Rulixlib.c < $(NOWEBFILE) > ulixlib.c  ; true
-	notangle -L -Rulixlib.h < $(NOWEBFILE) > ulixlib.h  ; true
+	notangle -L -Rulixlib.c $(NOWEBFILE) | \
+	  sed 's/^#line .*/\/\/ old line comment removed/' > ulixlib.c
+	notangle -L -Rulixlib.h $(NOWEBFILE) | \
+	  sed 's/^#line .*/\/\/ old line comment removed/' > ulixlib.h
 
-compile:
-	$(CC) $(CCOPTIONS) -g $(CCTESTOPTIONS) -c ulixlib.c
-	$(CC) $(CCOPTIONS) $(CCTESTOPTIONS) -c init.c
+compile: extract
+	$(COMPILE) -o ulixlib.o ulixlib.c
+	$(COMPILE) -o init.o init.c
 	# link it with linker script "process.ld"
-	$(LD) $(LDOPTIONS) -T process.ld -o init init.o ulixlib.o
-	touch tools/*.c
-	make -C tools
+	$(LD) $(LDFLAGS) -s -T process.ld -o init init.o ulixlib.o
+	$(MAKE) -C tools
 
-image:
-	sudo mount -o loop $(ROOTDISK) ../mountpoint
-	cp init ../mountpoint/
-	sudo umount ../mountpoint
+# copy init and the contents of diskfiles/ to the root disk
+image: compile
+	$(MINIXFS) $(ROOTDISK) put init /init
+	$(MINIXFS) $(ROOTDISK) sync diskfiles
+
+# same, but start with an empty filesystem
+clean-image: extract compile
+	$(MINIXFS) $(ROOTDISK) mkfs 1440
+	$(MINIXFS) $(ROOTDISK) mkdir /dev /mnt /root /tmp
+	$(MINIXFS) $(ROOTDISK) put init /init
+	$(MINIXFS) $(ROOTDISK) sync diskfiles
 
 clean:
-	rm -f ./*.o
+	rm -f ./*.o ./init
+	$(MAKE) -C tools clean
+
+.PHONY: all build extract compile image clean-image clean
 @
 
 We've already shown the [[<<lib-build/tools/Makefile>>]] code chunk when we introduced ELF binaries.
@@ -30393,34 +30842,34 @@ The two code chunks [[<<lib-build/process.ld>>]] and [[<<lib-build/tools/process
 <<lib-build/tools/process.ld>>=
 OUTPUT_FORMAT("elf32-i386")
 ENTRY(main)
-virt = 0x00000000;
-SECTIONS {
-  . = virt;
-  
-  .setup : AT(virt) {
-    *(.setup)
-  }
 
-  .text : AT(code) {
-    code = .;
-    *(.text)
+/* one segment for code and data */
+PHDRS { all PT_LOAD FLAGS(7); }
+
+SECTIONS {
+  . = 0;
+
+  .text : {
+    *(.text .text.*)
     *(.rodata*)
     . = ALIGN(4096);
-  }
+  } :all
 
-  .data : AT(data) {
-    data = .;
-    *(.data)
+  .data : {
+    *(.data .data.*)
     . = ALIGN(4096);
-  }
+  } :all
 
-  .bss : AT(bss) {
-    bss = .;
-    *(COMMON*)
-    *(.bss*)
+  .bss : {
+    *(COMMON)
+    *(.bss .bss.*)
     . = ALIGN(4096);
-  }
+  } :all
   end = .;
+
+  /DISCARD/ : {
+    *(.comment) *(.note*) *(.eh_frame*)
+  }
 }
 @
 \end{multicols}
@@ -30462,7 +30911,7 @@ clean:
 \label{code:assembler parser}
 %nouse
 <<bin-build/assembler-parser.py>>=
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 """
 This Parser replaces code of the following form:
@@ -30471,89 +30920,446 @@ This Parser replaces code of the following form:
       mov ebx, 'A'              // more comment
       int 0x80
     }
+
 with code that looks like this:
-    asm ("\
-      .intel_syntax noprefix; \
-      starta: mov eax, 0x1001; \
-      mov ebx, 'A'; \
-      int 0x80; \
-      .att_syntax; \
-    ");
-It also understands asm volatile. What it cannot cope with is variable / register 
-usage. Note that it does not change the number or position of code lines.
+    asm volatile (".intel_syntax noprefix; \\
+      starta: mov eax, 0x1001; \\
+      mov ebx, 'A'; \\
+      int 0x80; \\
+      .att_syntax; " : : : "eax", ..., "memory", "cc");
+
+It also understands  asm volatile { ... }.
+
+What it cannot cope with is variable / register usage. The compiler is told
+that the code may have changed all registers and the memory.
+
+Note that it does not change the number or position of code lines.
 """
 
-from sys import argv, exit
-if len(argv)<3:
-  print ("Error: give input and output filenames")
-  exit (1)
-infilename = argv[1]
-outfilename = argv[2]
+import re
+import sys
 
-global ReplaceMode
-ReplaceMode = False
+START = re.compile(r"^( *)asm( volatile)? *\{")
+END = ('.att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", '
+       '"memory", "cc");')
 
-def count_leading_blanks (line):
-  counter = 0
-  while line and (line[0] == " "):
-    counter+=1
-    line = line[1:]
-  return counter
 
-def remove_trailing_blanks (line):
-  if (line == ""): return line
-  while (line != "") and (line[-1] == " "):
-    line = line[:-1]
-  return line
-def transform (line):
-  global ReplaceMode
-  if ReplaceMode:
-    if "}" in line:
-      # reached the end; skip this line
-      blanks = count_leading_blanks (line)
-      line = (blanks+2) * " " + '.att_syntax; ");'
-      ReplaceMode = False
-      return line
-    else:  
-      # do something to the line
-      if '//' in line:
-        # remove comment
-        pos = line.find ("//")
-        line = line[:pos]
-        line = remove_trailing_blanks (line)
-      line = line + "; \\"
-      return line
+def transform(lines):
+    in_assembler = False
+    for line in lines:
+        line = line.rstrip("\n")
+        if in_assembler:
+            if "}" in line:                     # reached the end
+                blanks = len(line) - len(line.lstrip(" "))
+                line = (blanks + 2) * " " + END
+                in_assembler = False
+            else:                               # remove comment, quote "%"
+                line = line.split("//")[0].rstrip().replace("%", "%%") + "; \\"
+        else:
+            match = START.match(line)
+            if match:
+                line = match.group(1) + 'asm volatile (".intel_syntax noprefix; \\'
+                in_assembler = True
+        yield line + "\n"
 
-def process (line):
-  global ReplaceMode
-  line = line[:-1]
-  if ReplaceMode:
-    # we're already in ReplaceMode, working on assembler
-    line = transform (line)
-  else:
-    # we're in normal C mode, check for asm {
-    if ("asm volatile{" in line) or ("asm volatile {" in line):
-      blanks = count_leading_blanks (line)
-      line = blanks * " " + 'asm volatile (".intel_syntax noprefix; \\'
-      ReplaceMode = True
-    elif ("asm{" in line) or ("asm {" in line):
-      blanks = count_leading_blanks (line)
-      line = blanks * " " + 'asm (".intel_syntax noprefix; \\'
-      ReplaceMode = True    
-  return line
 
-infile  = file (infilename,  "r")
-outfile = file (outfilename, "w");
+if len(sys.argv) != 3:
+    sys.exit("Error: give input and output filenames")
 
-EndOfLoop = False
-
-for line in infile:
-  line = process (line)
-  outfile.write (line+"\n")
-
-infile.close()
-outfile.close()
+# latin-1 maps every byte to one character, so any encoding survives unchanged
+with open(sys.argv[1], encoding="latin-1", newline="\n") as infile:
+    result = list(transform(infile))
+with open(sys.argv[2], "w", encoding="latin-1", newline="\n") as outfile:
+    outfile.writelines(result)
 @
+
+
+\subsection{Modifying Minix Filesystem Images}
+\label{sec:minixfs-py}%
+
+\index{Minix filesystem!image}The program \path!minixfs.py! creates and modifies images of Minix~V2 filesystems. It can also find and repair damaged files ([[check]] and [[repair]]).
+
+%BEGIN NOSYNTAX
+%nouse
+<<lib-build/minixfs.py>>=
+#!/usr/bin/env python3
+"""Create, inspect and modify Minix (version 2) filesystem images without mounting them.
+
+  minixfs.py IMAGE mkfs KBYTES         create an empty filesystem (30 char. filenames)
+  minixfs.py IMAGE ls [PATH]           list files recursively
+  minixfs.py IMAGE check               look for damaged files, change nothing
+  minixfs.py IMAGE repair              same, and repair them (the lost data are lost)
+  minixfs.py IMAGE cat PATH            write file contents to stdout
+  minixfs.py IMAGE mkdir PATH...       create directories
+  minixfs.py IMAGE put FILE PATH       copy one file into the image
+  minixfs.py IMAGE sync DIRECTORY      copy a complete directory tree into the image
+
+"put" and "sync" keep owner, group and permissions of files which already exist.
+"""
+
+import os
+import struct
+import sys
+import time
+
+BLOCK = 1024
+ROOT_INODE = 1
+MAGIC = {0x2468: 14, 0x2478: 30}          # Minix V2: magic number -> max. filename length
+S_IFMT, S_IFDIR, S_IFREG = 0o170000, 0o040000, 0o100000
+INODE = struct.Struct("<HHHHIIII10I")     # mode nlinks uid gid size atime mtime ctime zones
+PTRS = BLOCK // 4
+
+
+class MinixError(Exception):
+    pass
+
+
+class MinixFS:
+    def __init__(self, image):
+        self.image = image
+        with open(image, "rb") as f:
+            self.data = bytearray(f.read())
+        if len(self.data) < 2 * BLOCK:
+            raise MinixError("%s: not a Minix V2 filesystem" % image)
+        (self.ninodes, _, self.imap_blocks, self.zmap_blocks, self.first_zone,
+         log_zone, self.max_size, magic, _, self.nzones) = struct.unpack_from(
+            "<HHHHHHIHHI", self.data, BLOCK)
+        if magic not in MAGIC or log_zone != 0:
+            raise MinixError("%s: not a Minix V2 filesystem" % image)
+        if self.nzones * BLOCK > len(self.data):
+            raise MinixError("%s: image is shorter than its filesystem" % image)
+        self.namelen = MAGIC[magic]
+        self.imap = 2 * BLOCK
+        self.zmap = self.imap + self.imap_blocks * BLOCK
+        self.itable = self.zmap + self.zmap_blocks * BLOCK
+
+    @staticmethod
+    def mkfs(image, kbytes):
+        ninodes = (kbytes // 3 + 15) // 16 * 16
+        imap = (ninodes + 1 + 8191) // 8192
+        zmap = (kbytes + 8191) // 8192
+        first = 2 + imap + zmap + (ninodes * INODE.size + BLOCK - 1) // BLOCK
+        data = bytearray(kbytes * BLOCK)
+        struct.pack_into("<HHHHHHIHHI", data, BLOCK, ninodes, 0, imap, zmap, first, 0,
+                         0x7FFFFFFF, 0x2478, 1, kbytes)
+        # bit 0 of both maps is reserved; bits behind the end are marked as used
+        for start, blocks, used in ((2, imap, ninodes + 1), (2 + imap, zmap, kbytes - first + 1)):
+            data[start * BLOCK] |= 1
+            for bit in range(used, blocks * BLOCK * 8):
+                data[start * BLOCK + bit // 8] |= 1 << (bit % 8)
+        with open(image, "wb") as f:
+            f.write(data)
+        fs = MinixFS(image)
+        root = fs.alloc(fs.imap, fs.ninodes)
+        assert root == ROOT_INODE
+        fs.write_inode(root, [S_IFDIR | 0o755, 2, 0, 0, 0] + [int(time.time())] * 3 + [0] * 10)
+        fs.write_file(root, fs.dirent(root, ".") + fs.dirent(root, ".."))
+        fs.save()
+
+    def save(self):
+        with open(self.image, "r+b") as f:
+            f.write(self.data)
+
+    # --- bitmaps
+    def alloc(self, start, count):
+        for bit in range(1, count + 1):
+            if not self.data[start + bit // 8] & (1 << (bit % 8)):
+                self.data[start + bit // 8] |= 1 << (bit % 8)
+                return bit
+        raise MinixError("%s: no space left on device" % self.image)
+
+    def alloc_zone(self):
+        zone = self.alloc(self.zmap, self.nzones - self.first_zone) + self.first_zone - 1
+        self.data[zone * BLOCK:(zone + 1) * BLOCK] = bytes(BLOCK)
+        return zone
+
+    def free_zone(self, zone):
+        bit = zone - self.first_zone + 1
+        self.data[self.zmap + bit // 8] &= ~(1 << (bit % 8)) & 0xFF
+
+    def free_zones(self):
+        return sum(not self.data[self.zmap + b // 8] & (1 << (b % 8))
+                   for b in range(1, self.nzones - self.first_zone + 1))
+
+    # --- inodes: [mode, nlinks, uid, gid, size, atime, mtime, ctime, zone0 ... zone9]
+    def read_inode(self, ino):
+        return list(INODE.unpack_from(self.data, self.itable + (ino - 1) * INODE.size))
+
+    def write_inode(self, ino, inode):
+        INODE.pack_into(self.data, self.itable + (ino - 1) * INODE.size, *inode)
+
+    def pointers(self, zone):
+        return struct.unpack_from("<%dI" % PTRS, self.data, zone * BLOCK)
+
+    def tree(self, zone, depth):
+        """yields (zone, is_data) for a zone and everything below it; holes are (0, True)"""
+        if zone == 0:
+            for _ in range(PTRS ** depth):
+                yield 0, True
+        elif depth == 0:
+            yield zone, True
+        else:
+            yield zone, False
+            for z in self.pointers(zone):
+                yield from self.tree(z, depth - 1)
+
+    def zones(self, inode):
+        for i, zone in enumerate(inode[8:18]):
+            yield from self.tree(zone, max(0, i - 6))
+
+    def read_file(self, ino):
+        inode = self.read_inode(ino)
+        out, size = bytearray(), inode[4]
+        for zone, is_data in self.zones(inode):
+            if len(out) >= size:
+                break
+            if is_data:
+                out += self.data[zone * BLOCK:(zone + 1) * BLOCK] if zone else bytes(BLOCK)
+        return bytes(out[:size])
+
+    def write_file(self, ino, content):
+        inode = self.read_inode(ino)
+        for i, zone in enumerate(inode[8:18]):
+            if zone:                                # don't walk through holes
+                for z, _ in self.tree(zone, max(0, i - 6)):
+                    if z:
+                        self.free_zone(z)
+        blocks = [content[i:i + BLOCK] for i in range(0, len(content), BLOCK)]
+
+        def build(depth):
+            if not blocks:
+                return 0
+            zone = self.alloc_zone()
+            if depth == 0:
+                block = blocks.pop(0)
+                self.data[zone * BLOCK:zone * BLOCK + len(block)] = block
+            else:
+                for i in range(PTRS):
+                    if not blocks:
+                        break
+                    struct.pack_into("<I", self.data, zone * BLOCK + 4 * i, build(depth - 1))
+            return zone
+
+        inode[8:18] = [build(max(0, i - 6)) for i in range(10)]
+        inode[4] = len(content)
+        inode[6] = inode[7] = int(time.time())
+        self.write_inode(ino, inode)
+
+    # --- consistency check
+    def check(self, repair=False):
+        """finds block pointers which point outside the filesystem or to a block that
+        also belongs to another file, and used/free blocks with a wrong bitmap entry"""
+        files = []
+        for ino in range(1, self.ninodes + 1):
+            if self.data[self.imap + ino // 8] & (1 << (ino % 8)):
+                if self.read_inode(ino)[0] & S_IFMT in (S_IFREG, S_IFDIR):
+                    files.append(ino)
+        valid = range(self.first_zone, self.nzones)
+        used, problems = set(), {}
+
+        def walk(zone, depth, first, blocks, visit):
+            """calls visit for every pointer that is needed to reach the file's blocks"""
+            if first >= blocks or zone == 0:
+                return 0
+            zone = visit(zone)
+            if depth and zone in valid:
+                for i in range(PTRS):
+                    pos = zone * BLOCK + 4 * i
+                    old = struct.unpack_from("<I", self.data, pos)[0]
+                    new = walk(old, depth - 1, first + i * PTRS ** (depth - 1), blocks, visit)
+                    if repair and new != old:
+                        struct.pack_into("<I", self.data, pos, new)
+            return zone
+
+        def walk_file(ino, visit):
+            inode = self.read_inode(ino)
+            blocks, first = (inode[4] + BLOCK - 1) // BLOCK, 0
+            for i in range(10):
+                depth = max(0, i - 6)
+                inode[8 + i] = walk(inode[8 + i], depth, first, blocks, visit)
+                first += PTRS ** depth
+            return inode
+
+        def claim(zone):
+            """every zone belongs to the first file which uses it"""
+            if zone in valid and zone not in used:
+                used.add(zone)
+                return zone
+            problems[ino] = problems.get(ino, 0) + 1
+            if not repair:
+                return zone if zone not in valid else -1    # don't descend
+            new = self.alloc_zone()
+            used.add(new)
+            if zone in valid:
+                self.data[new * BLOCK:(new + 1) * BLOCK] = \
+                    self.data[zone * BLOCK:(zone + 1) * BLOCK]
+            return new
+
+        # which zones are in use? (Don't change anything yet)
+        referenced, fix, repair = set(), repair, False
+
+        def collect(zone):
+            if zone in referenced:
+                return -1
+            if zone in valid:
+                referenced.add(zone)
+            return zone
+        for ino in files:
+            walk_file(ino, collect)
+        wrong = 0
+        repair = fix
+        for zone in valid:
+            bit = zone - self.first_zone + 1
+            old = self.data[self.zmap + bit // 8]
+            new = old | 1 << (bit % 8) if zone in referenced else old & ~(1 << (bit % 8))
+            wrong += old != new
+            if repair:
+                self.data[self.zmap + bit // 8] = new
+
+        for ino in files:
+            inode = walk_file(ino, claim)
+            if repair:
+                self.write_inode(ino, inode)
+        for ino, count in problems.items():
+            print("inode %d: %d bad block pointers" % (ino, count))
+        if wrong:
+            print("%d wrong entries in the zone bitmap" % wrong)
+        if problems or wrong:
+            print("repaired" if repair else "not repaired")
+        return not (problems or wrong)
+
+    # --- directories
+    def dirent(self, ino, name):
+        raw = name.encode()
+        if len(raw) > self.namelen:
+            raise MinixError("filename too long: " + name)
+        return struct.pack("<H%ds" % self.namelen, ino, raw)
+
+    def entries(self, ino):
+        content, size = self.read_file(ino), self.namelen + 2
+        for pos in range(0, len(content), size):
+            number = struct.unpack_from("<H", content, pos)[0]
+            if number:
+                name = content[pos + 2:pos + size].split(b"\0")[0].decode("latin-1")
+                yield name, number
+
+    def lookup(self, path):
+        ino = ROOT_INODE
+        for part in [p for p in path.split("/") if p]:
+            if self.read_inode(ino)[0] & S_IFMT != S_IFDIR:
+                return None
+            ino = dict(self.entries(ino)).get(part)
+            if ino is None:
+                return None
+        return ino
+
+    def add_entry(self, parent, name, ino):
+        content, size = bytearray(self.read_file(parent)), self.namelen + 2
+        for pos in range(0, len(content), size):
+            if content[pos:pos + 2] == b"\0\0":     # reuse deleted entry
+                content[pos:pos + size] = self.dirent(ino, name)
+                break
+        else:
+            content += self.dirent(ino, name)
+        self.write_file(parent, bytes(content))
+
+    def create(self, path, mode):
+        parent_path, name = os.path.split("/" + path.strip("/"))
+        parent = self.lookup(parent_path)
+        if parent is None:
+            raise MinixError("no such directory: " + parent_path)
+        ino = self.alloc(self.imap, self.ninodes)
+        self.write_inode(ino, [mode, 1, 0, 0, 0] + [int(time.time())] * 3 + [0] * 10)
+        if mode & S_IFMT == S_IFDIR:
+            self.write_file(ino, self.dirent(ino, ".") + self.dirent(parent, ".."))
+            for i in (ino, parent):
+                inode = self.read_inode(i)
+                inode[1] += 1
+                self.write_inode(i, inode)
+        self.add_entry(parent, name, ino)
+        return ino
+
+    def put(self, source, path):
+        with open(source, "rb") as f:
+            content = f.read()
+        ino = self.lookup(path)
+        if ino is None:
+            ino = self.create(path, S_IFREG | (os.stat(source).st_mode & 0o777))
+        elif self.read_inode(ino)[0] & S_IFMT != S_IFREG:
+            raise MinixError("not a regular file: " + path)
+        elif self.read_file(ino) == content:
+            return
+        self.write_file(ino, content)
+
+    def sync(self, directory):
+        for base, dirs, files in os.walk(directory):
+            dirs.sort()
+            target = os.path.relpath(base, directory).replace(os.sep, "/")
+            target = "" if target == "." else target
+            if self.lookup(target) is None:
+                self.create(target, S_IFDIR | 0o755)
+            for name in sorted(files):
+                source = os.path.join(base, name)
+                if name != ".DS_Store" and not os.path.islink(source):
+                    self.put(source, target + "/" + name)
+
+    def ls(self, path="/", ino=None):
+        ino = ino or self.lookup(path)
+        if ino is None:
+            raise MinixError("no such file: " + path)
+        for name, number in sorted(self.entries(ino)):
+            if name in (".", ".."):
+                continue
+            mode, _, uid, gid, size = self.read_inode(number)[:5]
+            full = path.rstrip("/") + "/" + name
+            print("%06o %4d %4d %8d %s" % (mode, uid, gid, size, full))
+            if mode & S_IFMT == S_IFDIR:
+                self.ls(full, number)
+
+
+def main(argv):
+    if len(argv) < 3:
+        sys.exit(__doc__)
+    image, command, args = argv[1], argv[2], argv[3:]
+    if command == "mkfs" and len(args) == 1:
+        MinixFS.mkfs(image, int(args[0]))
+        return
+    fs = MinixFS(image)
+    if command == "ls" and len(args) <= 1:
+        fs.ls(*args)
+        print("%d KByte free" % fs.free_zones())
+    elif command == "check" and not args:
+        sys.exit(0 if fs.check() else 1)
+    elif command == "repair" and not args:
+        fs.check(repair=True)
+        fs.save()
+    elif command == "cat" and len(args) == 1:
+        ino = fs.lookup(args[0])
+        if ino is None:
+            raise MinixError("no such file: " + args[0])
+        sys.stdout.buffer.write(fs.read_file(ino))
+    elif command == "mkdir" and args:
+        for path in args:
+            if fs.lookup(path) is None:
+                fs.create(path, S_IFDIR | 0o755)
+        fs.save()
+    elif command == "put" and len(args) == 2:
+        fs.put(*args)
+        fs.save()
+    elif command == "sync" and len(args) == 1:
+        fs.sync(*args)
+        fs.save()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except (MinixError, OSError) as error:
+        sys.exit("minixfs.py: %s" % error)
+@
+%END NOSYNTAX
 
 
 \subsection{Creating Modules with \texttt{module.nw}}
@@ -30670,7 +31476,7 @@ In the [[ulix/]] directory you find several files and directories after the init
 \item \verb#lib-build/tools/# is the place where the application source files reside. All of those are C programs.
 \item \verb#lib-build/tools/diskfiles/# collects files which shall be placed in the \UlixI{} root disk image file (that is located in \verb#bin-build/minixdata.img#). 
 
-The image \verb#bin-build/ulix-fd0.img# only contains the boot loader GRUB and the \UlixI{} kernel (and no other data).
+The image \verb#bin-build/ulixboot.img# only contains the boot loader GRUB and the \UlixI{} kernel (and no other data).
 \item \verb#tex-build/# is used for generating the PDF documentation. It also contains some extra \LaTeX{} files which are not part of a standard \LaTeX{} distribution, such as the noweb package ([[noweb.sty]]).
 \item The \Ulix{} source root directory (where you placed \verb#ulix-book.nw#) and all \verb#*-build# directories contain makefiles which can be executed by simply changing to the directory and calling [[make]]. They do also provide some options for partial builds or cleanup operations (see next section).
 \end{itemize}
@@ -30702,10 +31508,10 @@ If you also made changes to the library (by modifying the \path!ulix-book.nw! fi
 \UlixI{} uses four disk image files:
 
 \begin{itemize}
-\item \path!ulix-fd0.img!: This file is FAT-formatted and contains the boot loader GRUB and the \UlixI{} kernel file \path!ulix.bin!. It is updated whenever you rebuild the kernel.
-\item \path!ulix-fd1.img!: This is a Minix"=formatted floppy image that is mounted on the \path!/mnt! directory when \UlixI{} boots. It does not contain any relevant files, so you can reformat it with [[mkfs.minix -2 ulix-fd1.img]].
-\item \path!ulix-hda.img!: This disk image is used as the first hard disk, even though it has the layout of a 1.44 MB floppy disk. It is the root disk, i.\,e., it is mounted to \path!/!. You can reformat it, but then you need to reinstall the \path!init! program and the other applications (via \verb#make# in the \path!lib-build! directory).
-\item \path!ulix-hdb.img!: The 100~MByte hard disk image is mounted on the \path!/tmp! directory and holds the 64~MByte swap file \path!/tmp/swap! that \UlixI{} uses for paging out page frames. It is required, but you can also add other files to it.
+\item \path!ulixboot.img!: This file is FAT-formatted and contains the boot loader GRUB and the \UlixI{} kernel file \path!ulix.bin!. It is updated whenever you rebuild the kernel.
+\item \path!minixdata-old.img!: This is a Minix"=formatted floppy image that is mounted on the \path!/mnt! directory when \UlixI{} boots. It does not contain any relevant files, so you can reformat it with [[mkfs.minix -2 minixdata-old.img]].
+\item \path!minixdata.img!: This disk image is used as the first hard disk, even though it has the layout of a 1.44 MB floppy disk. It is the root disk, i.\,e., it is mounted to \path!/!. You can reformat it, but then you need to reinstall the \path!init! program and the other applications (via \verb#make# in the \path!lib-build! directory).
+\item \path!bigdisk.img!: The 100~MByte hard disk image is mounted on the \path!/tmp! directory and holds the 64~MByte swap file \path!/tmp/swap! that \UlixI{} uses for paging out page frames. It is required, but you can also add other files to it.
 \end{itemize}
 
 

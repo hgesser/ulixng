@@ -1,106 +1,60 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 """
-This Parser replaces Code of the following form:
-
-asm {
-  starta: mov eax, 0x1001   // comment
-  mov ebx, 'A'              // more comment
-  int 0x80
-}
+This Parser replaces code of the following form:
+    asm {
+      starta: mov eax, 0x1001   // comment
+      mov ebx, 'A'              // more comment
+      int 0x80
+    }
 
 with code that looks like this:
+    asm volatile (".intel_syntax noprefix; \\
+      starta: mov eax, 0x1001; \\
+      mov ebx, 'A'; \\
+      int 0x80; \\
+      .att_syntax; " : : : "eax", ..., "memory", "cc");
 
-asm ("\
-  .intel_syntax noprefix; \
-  starta: mov eax, 0x1001; \
-  mov ebx, 'A'; \
-  int 0x80; \
-  .att_syntax; \
-");
+It also understands  asm volatile { ... }.
 
-It also understands  asm volatile.
+What it cannot cope with is variable / register usage. The compiler is told
+that the code may have changed all registers and the memory.
 
-What it cannot cope with is variable / register usage.
-
-Note that it does not change the number or position
-of code lines.
+Note that it does not change the number or position of code lines.
 """
 
-from sys import argv, exit
+import re
+import sys
 
-if len(argv)<3:
-  print ("Error: give input and output filenames")
-  exit (1)
-infilename = argv[1]
-outfilename = argv[2]
-
-
-global ReplaceMode
-ReplaceMode = False
-
-def count_leading_blanks (line):
-  counter = 0
-  while line and (line[0] == " "):
-    counter+=1
-    line = line[1:]
-  return counter
-
-def remove_trailing_blanks (line):
-  if (line == ""): return line
-  while (line != "") and (line[-1] == " "):
-    line = line[:-1]
-  return line
-  
-def transform (line):
-  global ReplaceMode
-  if ReplaceMode:
-    if "}" in line:
-      # reached the end; skip this line
-      blanks = count_leading_blanks (line)
-      line = (blanks+2) * " " + '.att_syntax; ");'
-      ReplaceMode = False
-      return line
-    else:  
-      # do something to the line
-      if '//' in line:
-        # remove comment
-        pos = line.find ("//")
-        line = line[:pos]
-        line = remove_trailing_blanks (line)
-      line = line + "; \\"
-      return line
+START = re.compile(r"^( *)asm( volatile)? *\{")
+END = ('.att_syntax; " : : : "eax", "ebx", "ecx", "edx", "esi", "edi", '
+       '"memory", "cc");')
 
 
-def process (line):
-  global ReplaceMode
-  line = line[:-1]
-  if ReplaceMode:
-    # we're already in ReplaceMode, working on assembler
-    line = transform (line)
-  else:
-    # we're in normal C mode, check for asm {
-    if ("asm volatile{" in line) or ("asm volatile {" in line):
-      blanks = count_leading_blanks (line)
-      line = blanks * " " + 'asm volatile (".intel_syntax noprefix; \\'
-      ReplaceMode = True
-    elif ("asm{" in line) or ("asm {" in line):
-      blanks = count_leading_blanks (line)
-      line = blanks * " " + 'asm (".intel_syntax noprefix; \\'
-      ReplaceMode = True
-    
-  return line
+def transform(lines):
+    in_assembler = False
+    for line in lines:
+        line = line.rstrip("\n")
+        if in_assembler:
+            if "}" in line:                     # reached the end
+                blanks = len(line) - len(line.lstrip(" "))
+                line = (blanks + 2) * " " + END
+                in_assembler = False
+            else:                               # remove comment, quote "%"
+                line = line.split("//")[0].rstrip().replace("%", "%%") + "; \\"
+        else:
+            match = START.match(line)
+            if match:
+                line = match.group(1) + 'asm volatile (".intel_syntax noprefix; \\'
+                in_assembler = True
+        yield line + "\n"
 
-infile  = file (infilename,  "r")
-outfile = file (outfilename, "w");
 
-EndOfLoop = False
+if len(sys.argv) != 3:
+    sys.exit("Error: give input and output filenames")
 
-for line in infile:
-  # line = infile.readline()[:-1]
-  # if (not line): EndOfLoop = True   # end loop
-  line = process (line)
-  outfile.write (line+"\n")
-
-infile.close()
-outfile.close()
+# latin-1 maps every byte to one character, so any encoding survives unchanged
+with open(sys.argv[1], encoding="latin-1", newline="\n") as infile:
+    result = list(transform(infile))
+with open(sys.argv[2], "w", encoding="latin-1", newline="\n") as outfile:
+    outfile.writelines(result)

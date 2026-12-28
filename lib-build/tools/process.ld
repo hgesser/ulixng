@@ -1,31 +1,31 @@
 OUTPUT_FORMAT("elf32-i386")
 ENTRY(main)
-virt = 0x00000000;
-SECTIONS {
-  . = virt;
-  
-  .setup : AT(virt) {
-    *(.setup)
-  }
 
-  .text : AT(code) {
-    code = .;
-    *(.text)
+/* one segment for code and data */
+PHDRS { all PT_LOAD FLAGS(7); }
+
+SECTIONS {
+  . = 0;
+
+  .text : {
+    *(.text .text.*)
     *(.rodata*)
     . = ALIGN(4096);
-  }
+  } :all
 
-  .data : AT(data) {
-    data = .;
-    *(.data)
+  .data : {
+    *(.data .data.*)
     . = ALIGN(4096);
-  }
+  } :all
 
-  .bss : AT(bss) {
-    bss = .;
-    *(COMMON*)
-    *(.bss*)
+  .bss : {
+    *(COMMON)
+    *(.bss .bss.*)
     . = ALIGN(4096);
-  }
+  } :all
   end = .;
+
+  /DISCARD/ : {
+    *(.comment) *(.note*) *(.eh_frame*)
+  }
 }
